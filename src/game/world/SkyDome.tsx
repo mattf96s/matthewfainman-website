@@ -40,7 +40,9 @@ const fragmentShader = /* glsl */ `
 
 export function SkyDome() {
   const ref = useRef<THREE.Mesh>(null)
-  const { camera } = useThree()
+  // narrow selector: a bare useThree() re-renders on every R3F store
+  // change (resize, frameloop flips on tab hide/show)
+  const camera = useThree((s) => s.camera)
 
   const material = useMemo(
     () =>

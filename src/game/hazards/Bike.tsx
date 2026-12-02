@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { RigidBody, type RapierRigidBody } from '@react-three/rapier'
+import type { Group } from 'three'
 
 import { triggerCameraShake } from '../cameraState'
 import { BIKE_DAMAGE } from '../constants'
@@ -56,6 +57,9 @@ export function Bike({
   speedJitter = 1.5,
 }: BikeProps) {
   const body = useRef<RapierRigidBody>(null)
+  /** Hidden while parked underground — otherwise the idle rider's six
+   * meshes still cost draw calls whenever the frustum reaches below. */
+  const visual = useRef<Group>(null)
   const takeDamage = useGameStore((s) => s.takeDamage)
   const { trip, advance } = useSporadicTrip({
     extent,
@@ -85,9 +89,11 @@ export function Bike({
     if (!advance(delta, now)) {
       // idle (or just finished a trip) — park well below ground
       body.current.setNextKinematicTranslation({ x, y: PARKED_Y, z: 0 })
+      if (visual.current) visual.current.visible = false
       contact.reset()
       return
     }
+    if (visual.current) visual.current.visible = true
 
     body.current.setNextKinematicTranslation({
       x,
@@ -111,38 +117,40 @@ export function Bike({
       position={[x, PARKED_Y, 0]}
       enabledRotations={[false, false, false]}
     >
-      <mesh position={[0, 0, 0]}>
-        <boxGeometry args={[0.1, 0.5, BIKE_BODY_LENGTH * 0.7]} />
-        <meshStandardMaterial color="#2a2a2a" />
-      </mesh>
+      <group ref={visual} visible={false}>
+        <mesh position={[0, 0, 0]}>
+          <boxGeometry args={[0.1, 0.5, BIKE_BODY_LENGTH * 0.7]} />
+          <meshStandardMaterial color="#2a2a2a" />
+        </mesh>
 
-      {[-BIKE_BODY_LENGTH / 2 + 0.25, BIKE_BODY_LENGTH / 2 - 0.25].map(
-        (zOffset) => (
-          <mesh
-            key={zOffset}
-            position={[0, -0.25, zOffset]}
-            rotation={[0, 0, Math.PI / 2]}
-          >
-            <cylinderGeometry args={[0.3, 0.3, 0.05, 16]} />
-            <meshStandardMaterial color="#222" roughness={0.7} />
-          </mesh>
-        ),
-      )}
+        {[-BIKE_BODY_LENGTH / 2 + 0.25, BIKE_BODY_LENGTH / 2 - 0.25].map(
+          (zOffset) => (
+            <mesh
+              key={zOffset}
+              position={[0, -0.25, zOffset]}
+              rotation={[0, 0, Math.PI / 2]}
+            >
+              <cylinderGeometry args={[0.3, 0.3, 0.05, 16]} />
+              <meshStandardMaterial color="#222" roughness={0.7} />
+            </mesh>
+          ),
+        )}
 
-      <mesh position={[0, 0.4, BIKE_BODY_LENGTH / 2 - 0.25]}>
-        <boxGeometry args={[0.6, 0.05, 0.05]} />
-        <meshStandardMaterial color="#222" />
-      </mesh>
+        <mesh position={[0, 0.4, BIKE_BODY_LENGTH / 2 - 0.25]}>
+          <boxGeometry args={[0.6, 0.05, 0.05]} />
+          <meshStandardMaterial color="#222" />
+        </mesh>
 
-      <mesh castShadow position={[0, 0.7, 0]}>
-        <capsuleGeometry args={[0.22, 0.55, 4, 8]} />
-        <meshStandardMaterial color="#3b6e85" />
-      </mesh>
+        <mesh castShadow position={[0, 0.7, 0]}>
+          <capsuleGeometry args={[0.22, 0.55, 4, 8]} />
+          <meshStandardMaterial color="#3b6e85" />
+        </mesh>
 
-      <mesh position={[0, 1.3, 0]}>
-        <sphereGeometry args={[0.18, 12, 8]} />
-        <meshStandardMaterial color="#d8a37a" />
-      </mesh>
+        <mesh position={[0, 1.3, 0]}>
+          <sphereGeometry args={[0.18, 12, 8]} />
+          <meshStandardMaterial color="#d8a37a" />
+        </mesh>
+      </group>
     </RigidBody>
   )
 }

@@ -50,10 +50,14 @@ export function Rat({
     if (!group.current) return
 
     if (!advance(delta, performance.now())) {
+      // parked underground — also hide it, or its meshes still cost
+      // draw calls whenever the camera frustum reaches below the street
       group.current.position.y = PARKED_Y
+      group.current.visible = false
       return
     }
 
+    group.current.visible = true
     group.current.position.x = x
     group.current.position.z = trip.z
     // tiny scuttle bob — rats hug the ground but their gait is jittery

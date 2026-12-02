@@ -10,6 +10,7 @@ import {
 import * as THREE from 'three'
 
 import { lerpAngle } from '../lib/angle'
+import { frameLerp } from '../lib/frameLerp'
 import { walkDirection } from '../lib/movement'
 import { LOCAL_PLAYER_COLOR } from '../lib/playerColor'
 import { useGameStore } from '../state/useGameStore'
@@ -151,9 +152,17 @@ export function Player() {
       yVelocity.current = PLAYER_JUMP_SPEED
     }
     wasJumpPressed.current = !!jumpInput
+    const vyStart = yVelocity.current
     yVelocity.current -= GRAVITY * delta
 
-    move.current.set(planar.current.x, yVelocity.current * delta, planar.current.z)
+    // Integrate with the step's average velocity — exact under constant
+    // gravity, so the jump apex is v²/2g at any frame rate (the plain
+    // end-of-step velocity cost ~0.2m of apex on a 20 fps phone).
+    move.current.set(
+      planar.current.x,
+      (vyStart + yVelocity.current) * 0.5 * delta,
+      planar.current.z,
+    )
 
     controller.computeColliderMovement(collider, move.current)
     const m = controller.computedMovement()
@@ -210,7 +219,7 @@ export function Player() {
         mesh.current.rotation.x = THREE.MathUtils.lerp(
           mesh.current.rotation.x,
           0,
-          0.2,
+          frameLerp(0.2, delta),
         )
         // face camera-forward (= aim direction) so the gun on the
         // player's shoulder lines up with the crosshair. Mesh local +Z
@@ -220,7 +229,7 @@ export function Player() {
         mesh.current.rotation.y = lerpAngle(
           mesh.current.rotation.y,
           targetYaw,
-          0.25,
+          frameLerp(0.25, delta),
         )
       }
     }

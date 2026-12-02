@@ -51,9 +51,12 @@ export function Amsterdammertjes({ bridges = [] }: AmsterdammertjesProps) {
 
   if (positions.length === 0) return null
 
+  // frames={1}: these instances never move. drei's default (Infinity)
+  // re-decomposes every instance and re-uploads the whole matrix +
+  // colour buffers to the GPU every frame — pure waste for static props.
   return (
     <>
-      <Instances limit={positions.length} receiveShadow>
+      <Instances frames={1} limit={positions.length} receiveShadow>
         <cylinderGeometry args={[POST_RADIUS, POST_RADIUS, POST_HEIGHT, 10]} />
         <meshStandardMaterial
           color={POST_COLOR}
@@ -65,7 +68,7 @@ export function Amsterdammertjes({ bridges = [] }: AmsterdammertjesProps) {
         ))}
       </Instances>
 
-      <Instances limit={positions.length}>
+      <Instances frames={1} limit={positions.length}>
         <sphereGeometry args={[HEAD_RADIUS, 10, 8]} />
         <meshStandardMaterial
           color={POST_COLOR}

@@ -16,18 +16,25 @@ const RESPAWN_DELAY_MS = 1400
 export function AutoRespawn() {
   useEffect(() => {
     let timer: number | null = null
-    return useGameStore.subscribe((state) => {
+    const unsub = useGameStore.subscribe((state) => {
       if (
         !state.multiplayerJoined &&
         state.health <= 0 &&
         timer === null
       ) {
         timer = window.setTimeout(() => {
-          useGameStore.getState().respawn()
           timer = null
+          // joining multiplayer mid-death hands respawn to the Playroom
+          // bridge, which may already have revived us — don't do it twice
+          if (useGameStore.getState().health > 0) return
+          useGameStore.getState().respawn()
         }, RESPAWN_DELAY_MS)
       }
     })
+    return () => {
+      unsub()
+      if (timer !== null) window.clearTimeout(timer)
+    }
   }, [])
 
   return null

@@ -146,11 +146,18 @@ export function Sword() {
 
     if (!playerPosition.ready) {
       g.visible = false
+      hitPending.current = false
       return
     }
     const store = useGameStore.getState()
     g.visible = store.health > 0 && store.weapon === 'sword'
-    if (!g.visible) return
+    if (!g.visible) {
+      // Swapped weapons or died mid-swing: drop the pending strike, or it
+      // would land the instant the sword is next drawn — a phantom hit on
+      // whoever happens to be standing there.
+      hitPending.current = false
+      return
+    }
 
     const sinceSwing = performance.now() - swingStartedAt.current
 

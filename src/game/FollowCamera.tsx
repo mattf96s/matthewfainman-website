@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 
+import { frameLerp } from '../lib/frameLerp'
 import { cameraState } from './cameraState'
 import {
   CAMERA_DISTANCE,
@@ -15,9 +16,17 @@ export function FollowCamera() {
   const target = useRef(new THREE.Vector3())
   const desired = useRef(new THREE.Vector3())
   const lookTarget = useRef(new THREE.Vector3())
+  /** The player's RigidBody group, found once. getObjectByName is a
+   * depth-first walk of the whole scene graph (~0.2ms/frame here); only
+   * search again if the cached object has been unmounted. */
+  const playerObj = useRef<THREE.Object3D | null>(null)
 
-  useFrame(() => {
-    const player = scene.getObjectByName('player')
+  useFrame((_, delta) => {
+    let player = playerObj.current
+    if (!player?.parent) {
+      player = scene.getObjectByName('player') ?? null
+      playerObj.current = player
+    }
     if (!player) return
 
     const { yaw, pitch } = cameraState
@@ -39,7 +48,7 @@ export function FollowCamera() {
       target.current.z + horizDist * Math.cos(yaw),
     )
 
-    camera.position.lerp(desired.current, CAMERA_LERP)
+    camera.position.lerp(desired.current, frameLerp(CAMERA_LERP, delta))
 
     // shake offset — decays over the remaining shake window
     const now = performance.now()

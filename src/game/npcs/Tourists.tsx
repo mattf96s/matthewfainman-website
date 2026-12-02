@@ -10,6 +10,8 @@ const EXTENT = 22
 /** Random pause range, seconds — they stop occasionally to gawk. */
 const PAUSE_MIN = 2
 const PAUSE_MAX = 6
+/** Mean mid-walk pauses per second of walking (was 0.003/frame @ 60fps). */
+const MID_WALK_PAUSES_PER_S = 0.18
 
 /**
  * A small wandering group of tourists on the house-side sidewalk.
@@ -38,8 +40,9 @@ export function Tourists() {
         direction.current = 1
         pauseUntil.current =
           now + (PAUSE_MIN + Math.random() * (PAUSE_MAX - PAUSE_MIN)) * 1000
-      } else if (Math.random() < 0.003) {
-        // small chance per frame to pause mid-walk and look around
+      } else if (Math.random() < MID_WALK_PAUSES_PER_S * delta) {
+        // occasional mid-walk pause to look around — scaled by delta so
+        // tourists dawdle equally often at 30, 60 or 120 fps
         pauseUntil.current =
           now + (PAUSE_MIN + Math.random() * (PAUSE_MAX - PAUSE_MIN)) * 1000
       }

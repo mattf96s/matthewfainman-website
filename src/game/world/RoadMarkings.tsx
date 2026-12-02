@@ -35,8 +35,11 @@ function DashedLine({ x }: { x: number }) {
     return Array.from({ length: n }, (_, i) => start + i * step)
   }, [])
 
+  // frames={1}: these instances never move. drei's default (Infinity)
+  // re-decomposes every instance and re-uploads the whole matrix +
+  // colour buffers to the GPU every frame — pure waste for static props.
   return (
-    <Instances limit={zs.length}>
+    <Instances frames={1} limit={zs.length}>
       <boxGeometry args={[LINE_W, 0.02, DASH]} />
       <meshStandardMaterial color={PAINT} roughness={0.85} />
       {zs.map((z, i) => (

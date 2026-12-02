@@ -4,6 +4,7 @@ import { Billboard, Text } from '@react-three/drei'
 import * as THREE from 'three'
 
 import { lerpAngle } from '../../lib/angle'
+import { frameLerp } from '../../lib/frameLerp'
 import {
   isSnapshotStale,
   remoteRendered,
@@ -50,7 +51,7 @@ export function RemotePlayer({ id, name, color }: RemotePlayerProps) {
   // never tests against a ghost.
   useEffect(() => () => void remoteRendered.delete(id), [id])
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     const g = group.current
     if (!g) return
     const snap = remoteSnapshots.get(id)
@@ -82,8 +83,9 @@ export function RemotePlayer({ id, name, color }: RemotePlayerProps) {
       g.position.copy(targetPos.current)
       currentYaw.current = targetYaw.current
     } else {
-      g.position.lerp(targetPos.current, LERP)
-      currentYaw.current = lerpAngle(currentYaw.current, targetYaw.current, LERP)
+      const k = frameLerp(LERP, delta)
+      g.position.lerp(targetPos.current, k)
+      currentYaw.current = lerpAngle(currentYaw.current, targetYaw.current, k)
     }
     wasHidden.current = false
     g.rotation.y = currentYaw.current

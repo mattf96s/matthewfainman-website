@@ -34,10 +34,13 @@ export function BikeRacks() {
     return out
   }, [])
 
+  // frames={1}: these instances never move. drei's default (Infinity)
+  // re-decomposes every instance and re-uploads the whole matrix +
+  // colour buffers to the GPU every frame — pure waste for static props.
   return (
     <group>
       {/* horizontal bar (top of the U) */}
-      <Instances limit={positions.length}>
+      <Instances frames={1} limit={positions.length}>
         <cylinderGeometry args={[STAPLE_RADIUS, STAPLE_RADIUS, STAPLE_WIDTH, 8]} />
         <meshStandardMaterial color="#1a1a1a" roughness={0.6} metalness={0.4} />
         {positions.map((p, i) => (
@@ -50,7 +53,7 @@ export function BikeRacks() {
       </Instances>
 
       {/* left leg */}
-      <Instances limit={positions.length}>
+      <Instances frames={1} limit={positions.length}>
         <cylinderGeometry args={[STAPLE_RADIUS, STAPLE_RADIUS, STAPLE_HEIGHT, 8]} />
         <meshStandardMaterial color="#1a1a1a" roughness={0.6} metalness={0.4} />
         {positions.map((p, i) => (
@@ -62,7 +65,7 @@ export function BikeRacks() {
       </Instances>
 
       {/* right leg */}
-      <Instances limit={positions.length}>
+      <Instances frames={1} limit={positions.length}>
         <cylinderGeometry args={[STAPLE_RADIUS, STAPLE_RADIUS, STAPLE_HEIGHT, 8]} />
         <meshStandardMaterial color="#1a1a1a" roughness={0.6} metalness={0.4} />
         {positions.map((p, i) => (

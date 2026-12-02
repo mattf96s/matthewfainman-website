@@ -79,8 +79,11 @@ function KlinkerStrip({ x, width, length = BLOCK_LENGTH }: KlinkerStripProps) {
       {BRICK_COLORS.map((c, ci) => {
         const subset = bricks.filter((b) => b.colorIndex === ci)
         if (subset.length === 0) return null
+        // frames={1}: these instances never move. drei's default (Infinity)
+        // re-decomposes every instance and re-uploads the whole matrix +
+        // colour buffers to the GPU every frame — pure waste for static props.
         return (
-          <Instances key={ci} limit={subset.length} receiveShadow>
+          <Instances frames={1} key={ci} limit={subset.length} receiveShadow>
             <boxGeometry args={[BRICK_L, BRICK_H, BRICK_W]} />
             <meshStandardMaterial color={c} roughness={0.9} />
             {subset.map((b, k) => (

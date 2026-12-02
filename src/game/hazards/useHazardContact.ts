@@ -49,6 +49,17 @@ export function useHazardContact({
   const addNearMiss = useGameStore((s) => s.addNearMiss)
 
   const update = (absX: number, absZ: number, now: number) => {
+    // Hazards keep moving while paused or dead, but must not hurt a
+    // player who can't move out of the way (Player freezes input while
+    // paused) or score near-misses meanwhile — same gate as the canal,
+    // pickups and regen use.
+    const { started, paused, health } = useGameStore.getState()
+    if (!started || paused || health <= 0) {
+      hitInside.current = false
+      playerInside.current = false
+      return
+    }
+
     const inHit =
       absX < hitHalfX + PLAYER_RADIUS && absZ < hitHalfZ + PLAYER_RADIUS
     if (inHit) {

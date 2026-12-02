@@ -15,6 +15,7 @@ export interface TestApiShape {
   cameraState: { yaw: number; pitch: number }
   mobileInput: { firePressed: boolean }
   spawnPeer: (id: string, x: number, y: number, z: number) => void
+  tickPeer: (id: string, x: number, y: number, z: number) => void
   despawnPeer: (id: string) => void
   store: {
     getState: () => {

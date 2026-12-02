@@ -97,7 +97,13 @@ export function Game() {
         <ShadowThrottle />
 
         <Suspense fallback={null}>
-          <Physics gravity={[0, -30, 0]}>
+          {/* timeStep="vary": step physics exactly once per rendered frame.
+            * Player (and every hazard) is kinematic and re-targets each frame
+            * from rb.translation(); under the default fixed 1/60 step, frames
+            * without a step dropped their movement — at 120 Hz the player
+            * walked at half speed, at ~400 fps at 15%. There are no dynamic
+            * bodies, so a variable step costs no stability. */}
+          <Physics gravity={[0, -30, 0]} timeStep="vary">
             <SkyDome />
             {/* warm key + cool fill: the directional sun stays warm while the
               * ambient/hemisphere fill is tinted cool, so sun-facing faces go

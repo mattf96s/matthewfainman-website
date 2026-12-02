@@ -68,6 +68,50 @@ test.describe('combat', () => {
     })
   })
 
+  test('a swing abandoned by swapping weapons never lands later', async ({
+    page,
+  }) => {
+    await page.goto(gameUrl(randomRoom()))
+    await waitForGameReady(page)
+
+    // Peer right in front, then start a swing and swap to the gun before
+    // the blade reaches its strike frame (~150ms). Drawing the sword
+    // again later must not land that stale, already-abandoned swing.
+    const sawHit = await page.evaluate(async () => {
+      const api = window.__testApi!
+      const frame = () => new Promise((r) => requestAnimationFrame(r))
+      const { x, y, z } = api.playerPosition
+      const yaw = api.cameraState.yaw
+      api.spawnPeer('stale-target', x + -Math.sin(yaw), y, z + -Math.cos(yaw))
+      const store = api.store.getState()
+      store.setWeapon('sword')
+      // Unlock audio the way a player's first click does: otherwise the
+      // swing's sound creates the AudioContext synchronously, and that
+      // ~170ms stall lets the strike land before we can swap away. Then
+      // let the nametag's first text layout settle.
+      window.dispatchEvent(new PointerEvent('pointerdown'))
+      await new Promise((r) => setTimeout(r, 1000))
+      api.tickPeer('stale-target', x + -Math.sin(yaw), y, z + -Math.cos(yaw))
+      await frame()
+      api.mobileInput.firePressed = true
+      await frame() // the game loop ran first this frame: swing started
+      api.mobileInput.firePressed = false
+      store.setWeapon('gun') // abandon the swing mid-windup
+      await new Promise((r) => setTimeout(r, 600))
+      store.setWeapon('sword') // draw again — nothing may connect
+      // the hitmarker only shows ~200ms, so watch every frame
+      let seen = false
+      const t0 = performance.now()
+      while (performance.now() - t0 < 800) {
+        if ([...document.querySelectorAll('div')].some((d) => d.textContent === '✕')) seen = true
+        await frame()
+      }
+      api.despawnPeer('stale-target')
+      return seen
+    })
+    expect(sawHit).toBe(false)
+  })
+
   test('sword does not reach a peer beyond hugging distance', async ({
     page,
   }) => {

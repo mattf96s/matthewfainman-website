@@ -34,10 +34,13 @@ export function Lamps() {
     return out
   }, [])
 
+  // frames={1}: these instances never move. drei's default (Infinity)
+  // re-decomposes every instance and re-uploads the whole matrix +
+  // colour buffers to the GPU every frame — pure waste for static props.
   return (
     <>
       {/* poles — thin tall cylinders */}
-      <Instances limit={positions.length} castShadow>
+      <Instances frames={1} limit={positions.length} castShadow>
         <cylinderGeometry args={[0.06, 0.06, LAMP_HEIGHT, 8]} />
         <meshStandardMaterial color="#1a1a1a" roughness={0.7} />
         {positions.map((p, i) => (
@@ -46,7 +49,7 @@ export function Lamps() {
       </Instances>
 
       {/* glowing bulbs */}
-      <Instances limit={positions.length}>
+      <Instances frames={1} limit={positions.length}>
         <sphereGeometry args={[0.18, 10, 8]} />
         <meshStandardMaterial
           color="#fff1c2"

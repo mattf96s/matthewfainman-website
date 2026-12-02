@@ -69,9 +69,12 @@ export function CanalTrees({ bridges = [] }: CanalTreesProps) {
 
   if (trees.length === 0) return null
 
+  // frames={1}: these instances never move. drei's default (Infinity)
+  // re-decomposes every instance and re-uploads the whole matrix +
+  // colour buffers to the GPU every frame — pure waste for static props.
   return (
     <>
-      <Instances limit={trees.length} castShadow receiveShadow>
+      <Instances frames={1} limit={trees.length} castShadow receiveShadow>
         <cylinderGeometry
           args={[TRUNK_RADIUS * 0.85, TRUNK_RADIUS, TRUNK_HEIGHT, 8]}
         />
@@ -81,7 +84,7 @@ export function CanalTrees({ bridges = [] }: CanalTreesProps) {
         ))}
       </Instances>
 
-      <Instances limit={trees.length} castShadow>
+      <Instances frames={1} limit={trees.length} castShadow>
         <icosahedronGeometry args={[CANOPY_RADIUS, 1]} />
         <meshStandardMaterial color={CANOPY_COLOR_LOWER} roughness={0.85} flatShading />
         {trees.map((t, i) => {
@@ -96,7 +99,7 @@ export function CanalTrees({ bridges = [] }: CanalTreesProps) {
         })}
       </Instances>
 
-      <Instances limit={trees.length} castShadow>
+      <Instances frames={1} limit={trees.length} castShadow>
         <icosahedronGeometry args={[CANOPY_RADIUS * 0.7, 1]} />
         <meshStandardMaterial color={CANOPY_COLOR_UPPER} roughness={0.85} flatShading />
         {trees.map((t, i) => {
