@@ -3,6 +3,7 @@ import { BikeRacks } from './BikeRacks'
 import { Bins } from './Bins'
 import { Bridge } from './Bridge'
 import { Canal } from './Canal'
+import { CentraalStation } from './CentraalStation'
 import { CanalTrees } from './CanalTrees'
 import { ClockTower } from './ClockTower'
 import { CrossStreet } from './CrossStreet'
@@ -86,6 +87,8 @@ export function Block() {
 
       {/* landmark — sits in the open quadrant north of the cross-street */}
       <ClockTower position={CLOCK_TOWER_POSITION} />
+      {/* the vista closes on the station, as Damrak does */}
+      <CentraalStation />
 
       {/* zebra crossings spaced along the road, clear of the bridges */}
       <ZebraCrossings zs={ZEBRA_ZS} />

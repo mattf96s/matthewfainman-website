@@ -125,11 +125,3 @@ export const COLOR_TRAM_LANE = '#363535'
 export const COLOR_FIETSPAD = '#9a3a2a'
 export const COLOR_CANAL = '#3d6470'
 export const COLOR_BRIDGE = '#7a6a55'
-// brick / house palette
-export const HOUSE_BRICKS = [
-  '#a04a3b',
-  '#7a3a2c',
-  '#b86b48',
-  '#5e3526',
-  '#8c4a36',
-] as const

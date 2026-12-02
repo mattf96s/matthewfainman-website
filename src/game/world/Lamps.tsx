@@ -1,25 +1,46 @@
 import { useMemo } from 'react'
 import { Instance, Instances } from '@react-three/drei'
+import * as THREE from 'three'
 
 import {
   BLOCK_LENGTH,
   X_HOUSE_SIDEWALK,
   X_NEAR_SIDEWALK,
 } from './constants'
+import { mergeParts } from './mergeParts'
 
 const LAMP_SPACING = 12
-const LAMP_HEIGHT = 4.5
-const LAMP_BULB_OFFSET = 0.4
+/** Damrak's street furniture is painted this blue-green. */
+const POST_TEAL = '#2f6e65'
+const LANTERN_Y = 4.3
 
 interface LampInstance {
   x: number
   z: number
 }
 
+/** A cast-iron post: flared foot, ringed shaft and a lantern roof with a
+ * finial, baked into one vertex-coloured geometry for instancing. */
+function buildPost(): THREE.BufferGeometry {
+  const cyl = (rTop: number, rBottom: number, h: number, seg = 10) =>
+    new THREE.CylinderGeometry(rTop, rBottom, h, seg)
+  return mergeParts([
+    { geometry: cyl(0.16, 0.2, 0.45), position: [0, 0.225, 0], color: POST_TEAL },
+    { geometry: cyl(0.13, 0.13, 0.12), position: [0, 0.5, 0], color: POST_TEAL },
+    { geometry: cyl(0.065, 0.08, 3.4, 8), position: [0, 2.15, 0], color: POST_TEAL },
+    { geometry: cyl(0.11, 0.11, 0.1), position: [0, 1.2, 0], color: POST_TEAL },
+    { geometry: cyl(0.11, 0.11, 0.1), position: [0, 3.85, 0], color: POST_TEAL },
+    { geometry: cyl(0.16, 0.09, 0.15, 6), position: [0, 3.98, 0], color: POST_TEAL },
+    { geometry: new THREE.ConeGeometry(0.32, 0.3, 6), position: [0, LANTERN_Y + 0.4, 0], color: POST_TEAL },
+    { geometry: new THREE.SphereGeometry(0.06, 8, 6), position: [0, LANTERN_Y + 0.6, 0], color: POST_TEAL },
+  ])
+}
+
 /**
- * Two rows of instanced lamp posts — one on the canal-side sidewalk and
- * one on the house-side sidewalk. The Drei <Instances> wrapper keeps the
- * draw call count to two (one per material) regardless of count.
+ * Two rows of Damrak-style lamp posts — one on the canal-side sidewalk
+ * and one on the house-side sidewalk: teal cast-iron posts with
+ * hexagonal lanterns. Instanced, so two draw calls (post, lit glass)
+ * however many there are.
  */
 export function Lamps() {
   const positions = useMemo<LampInstance[]>(() => {
@@ -33,34 +54,30 @@ export function Lamps() {
     }
     return out
   }, [])
+  const post = useMemo(buildPost, [])
 
   // frames={1}: these instances never move. drei's default (Infinity)
   // re-decomposes every instance and re-uploads the whole matrix +
   // colour buffers to the GPU every frame — pure waste for static props.
   return (
     <>
-      {/* poles — thin tall cylinders */}
-      <Instances frames={1} limit={positions.length} castShadow>
-        <cylinderGeometry args={[0.06, 0.06, LAMP_HEIGHT, 8]} />
-        <meshStandardMaterial color="#1a1a1a" roughness={0.7} />
+      <Instances frames={1} limit={positions.length} geometry={post} castShadow>
+        <meshStandardMaterial vertexColors roughness={0.55} metalness={0.3} />
         {positions.map((p, i) => (
-          <Instance key={i} position={[p.x, LAMP_HEIGHT / 2, p.z]} />
+          <Instance key={i} position={[p.x, 0, p.z]} />
         ))}
       </Instances>
 
-      {/* glowing bulbs */}
+      {/* lantern glass: a six-sided lantern, wider at the top */}
       <Instances frames={1} limit={positions.length}>
-        <sphereGeometry args={[0.18, 10, 8]} />
+        <cylinderGeometry args={[0.26, 0.16, 0.5, 6]} />
         <meshStandardMaterial
           color="#fff1c2"
           emissive="#ffd17a"
           emissiveIntensity={1.2}
         />
         {positions.map((p, i) => (
-          <Instance
-            key={i}
-            position={[p.x, LAMP_HEIGHT + LAMP_BULB_OFFSET, p.z]}
-          />
+          <Instance key={i} position={[p.x, LANTERN_Y, p.z]} />
         ))}
       </Instances>
     </>
