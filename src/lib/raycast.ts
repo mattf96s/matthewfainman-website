@@ -83,3 +83,55 @@ export function raySphereT(
   if (t2 >= 0) return t2
   return null
 }
+
+/** An axis-aligned box, as min/max corners. */
+export interface Aabb {
+  minX: number
+  minY: number
+  minZ: number
+  maxX: number
+  maxY: number
+  maxZ: number
+}
+
+/**
+ * Returns the t along (origin + t*dir) where the ray *enters* an
+ * axis-aligned box (slab method), or null if it misses or the box is
+ * entirely behind the origin. If the origin is already inside the box,
+ * the entry t is negative. Callers treat that as "this ray starts in
+ * here", not as a hit in front.
+ */
+export function rayAabbEnterT(origin: Vec3, dir: Vec3, b: Aabb): number | null {
+  let tNear = -Infinity
+  let tFar = Infinity
+
+  if (Math.abs(dir.x) < 1e-12) {
+    if (origin.x < b.minX || origin.x > b.maxX) return null
+  } else {
+    const t1 = (b.minX - origin.x) / dir.x
+    const t2 = (b.maxX - origin.x) / dir.x
+    tNear = Math.max(tNear, Math.min(t1, t2))
+    tFar = Math.min(tFar, Math.max(t1, t2))
+  }
+
+  if (Math.abs(dir.y) < 1e-12) {
+    if (origin.y < b.minY || origin.y > b.maxY) return null
+  } else {
+    const t1 = (b.minY - origin.y) / dir.y
+    const t2 = (b.maxY - origin.y) / dir.y
+    tNear = Math.max(tNear, Math.min(t1, t2))
+    tFar = Math.min(tFar, Math.max(t1, t2))
+  }
+
+  if (Math.abs(dir.z) < 1e-12) {
+    if (origin.z < b.minZ || origin.z > b.maxZ) return null
+  } else {
+    const t1 = (b.minZ - origin.z) / dir.z
+    const t2 = (b.maxZ - origin.z) / dir.z
+    tNear = Math.max(tNear, Math.min(t1, t2))
+    tFar = Math.min(tFar, Math.max(t1, t2))
+  }
+
+  if (tNear > tFar || tFar < 0) return null
+  return tNear
+}

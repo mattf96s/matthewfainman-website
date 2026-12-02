@@ -1,15 +1,10 @@
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
 
+import { frameLerp } from '../../lib/frameLerp'
 import { BIN_POSITIONS } from '../world/Bins'
-import {
-  KNOCKDOWN_HALF_Y,
-  KNOCKDOWN_ROTATION_X,
-  KNOCKDOWN_Y,
-  useCarKnockdown,
-} from './useCarKnockdown'
+import { KNOCKDOWN_ROTATION_X, KNOCKDOWN_Y, useKnockdown } from './useKnockdown'
 
 interface Waypoint {
   x: number
@@ -31,13 +26,14 @@ const PAUSE_MIN = 4
 const PAUSE_MAX = 9
 const HEAD_SCAN_RANGE = 0.35 // radians the head pans while paused
 
-const HIT_HALF_X = 0.32
-const HIT_HALF_Z = 0.32
+/** Half-size of his footprint for traffic knockdowns. */
+const FOOTPRINT_HALF = 0.32
 
 /**
  * A statiegeld collector — a hunched figure with a large dark bag,
- * walking slowly between bike-rack clusters, pausing at each to
- * "check" for empty bottles. Knocked down by passing cars.
+ * walking slowly between the bins, pausing at each to "check" for
+ * empty bottles. His route crosses the whole road, so passing traffic
+ * flattens him now and then; he lies there a few seconds, then carries on.
  */
 export function Statiegeld() {
   const group = useRef<THREE.Group>(null)
@@ -45,13 +41,13 @@ export function Statiegeld() {
   const pos = useRef({ x: WAYPOINTS[0]!.x, z: WAYPOINTS[0]!.z })
   const targetIdx = useRef(1)
   const pauseUntil = useRef(0)
-  const { hit, sensorBody, onHit } = useCarKnockdown()
+  const knockedDown = useKnockdown(FOOTPRINT_HALF)
 
   useFrame((state, delta) => {
     if (!group.current) return
     const now = performance.now()
 
-    if (hit.current) {
+    if (knockedDown(pos.current.x, pos.current.z, now)) {
       // collapsed — stop walking, lie face-down, freeze the head
       group.current.rotation.x = KNOCKDOWN_ROTATION_X
       group.current.position.x = pos.current.x
@@ -59,6 +55,8 @@ export function Statiegeld() {
       group.current.position.y = KNOCKDOWN_Y
       if (head.current) head.current.rotation.y = 0
     } else {
+      // stand back up (eased, so getting up reads as a motion, not a pop)
+      group.current.rotation.x *= 1 - frameLerp(0.15, delta)
       const target = WAYPOINTS[targetIdx.current]!
       if (now < pauseUntil.current) {
         if (head.current) {
@@ -88,71 +86,48 @@ export function Statiegeld() {
         ? Math.abs(Math.sin(state.clock.elapsedTime * 6)) * 0.04
         : 0
     }
-
-    if (sensorBody.current) {
-      sensorBody.current.setNextKinematicTranslation({
-        x: pos.current.x,
-        y: KNOCKDOWN_HALF_Y,
-        z: pos.current.z,
-      })
-    }
   })
 
   return (
-    <>
-      <RigidBody
-        ref={sensorBody}
-        type="kinematicPosition"
-        colliders={false}
-        position={[pos.current.x, KNOCKDOWN_HALF_Y, pos.current.z]}
-      >
-        <CuboidCollider
-          args={[HIT_HALF_X, KNOCKDOWN_HALF_Y, HIT_HALF_Z]}
-          sensor
-          onIntersectionEnter={onHit}
-        />
-      </RigidBody>
+    <group ref={group} name="statiegeld">
+      {/* trousers */}
+      <mesh castShadow position={[0, 0.45, 0]}>
+        <capsuleGeometry args={[0.22, 0.5, 4, 8]} />
+        <meshStandardMaterial color="#2a2a2a" roughness={0.85} />
+      </mesh>
 
-      <group ref={group}>
-        {/* trousers */}
-        <mesh castShadow position={[0, 0.45, 0]}>
-          <capsuleGeometry args={[0.22, 0.5, 4, 8]} />
-          <meshStandardMaterial color="#2a2a2a" roughness={0.85} />
-        </mesh>
-
-        {/* coat — slightly stooped (rotated forward) */}
-        <group position={[0, 1.0, 0.1]} rotation={[0.18, 0, 0]}>
-          <mesh>
-            <capsuleGeometry args={[0.27, 0.5, 4, 8]} />
-            <meshStandardMaterial color="#3a3328" roughness={0.9} />
-          </mesh>
-        </group>
-
-        {/* head */}
-        <group ref={head} position={[0, 1.55, 0.18]}>
-          <mesh>
-            <sphereGeometry args={[0.2, 12, 10]} />
-            <meshStandardMaterial color="#b9876a" roughness={0.75} />
-          </mesh>
-          {/* beanie */}
-          <mesh position={[0, 0.12, -0.02]}>
-            <cylinderGeometry args={[0.21, 0.21, 0.18, 12]} />
-            <meshStandardMaterial color="#1a1a1a" roughness={0.9} />
-          </mesh>
-        </group>
-
-        {/* black bin-bag — slung over shoulder */}
-        <mesh position={[0.34, 1.0, -0.05]} rotation={[0, 0, 0.2]}>
-          <sphereGeometry args={[0.32, 12, 10]} />
-          <meshStandardMaterial color="#0a0a0a" roughness={0.95} />
-        </mesh>
-
-        {/* shopping-bag handle hint */}
-        <mesh position={[0.35, 1.35, -0.05]}>
-          <torusGeometry args={[0.1, 0.015, 6, 16]} />
-          <meshStandardMaterial color="#0a0a0a" />
+      {/* coat — slightly stooped (rotated forward) */}
+      <group position={[0, 1.0, 0.1]} rotation={[0.18, 0, 0]}>
+        <mesh>
+          <capsuleGeometry args={[0.27, 0.5, 4, 8]} />
+          <meshStandardMaterial color="#3a3328" roughness={0.9} />
         </mesh>
       </group>
-    </>
+
+      {/* head */}
+      <group ref={head} position={[0, 1.55, 0.18]}>
+        <mesh>
+          <sphereGeometry args={[0.2, 12, 10]} />
+          <meshStandardMaterial color="#b9876a" roughness={0.75} />
+        </mesh>
+        {/* beanie */}
+        <mesh position={[0, 0.12, -0.02]}>
+          <cylinderGeometry args={[0.21, 0.21, 0.18, 12]} />
+          <meshStandardMaterial color="#1a1a1a" roughness={0.9} />
+        </mesh>
+      </group>
+
+      {/* black bin-bag — slung over shoulder */}
+      <mesh position={[0.34, 1.0, -0.05]} rotation={[0, 0, 0.2]}>
+        <sphereGeometry args={[0.32, 12, 10]} />
+        <meshStandardMaterial color="#0a0a0a" roughness={0.95} />
+      </mesh>
+
+      {/* shopping-bag handle hint */}
+      <mesh position={[0.35, 1.35, -0.05]}>
+        <torusGeometry args={[0.1, 0.015, 6, 16]} />
+        <meshStandardMaterial color="#0a0a0a" />
+      </mesh>
+    </group>
   )
 }

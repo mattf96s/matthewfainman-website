@@ -11,7 +11,14 @@ export interface TestApiShape {
     frame: number
     frameCallbacks: number
   }
+  /** three.js Scene — typed loosely so e2e/ needn't depend on three. */
+  scene: {
+    getObjectByName: (name: string) =>
+      | { position: { x: number; y: number; z: number }; rotation: { x: number } }
+      | undefined
+  }
   playerPosition: { x: number; y: number; z: number; ready: boolean }
+  teleport: (x: number, y: number, z: number) => void
   cameraState: { yaw: number; pitch: number }
   mobileInput: { firePressed: boolean }
   spawnPeer: (id: string, x: number, y: number, z: number) => void

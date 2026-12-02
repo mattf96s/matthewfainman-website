@@ -5,13 +5,14 @@ import * as THREE from 'three'
 
 import { PLAYER_RADIUS } from '../constants'
 import { playerPosition } from '../playerPosition'
-import { useGameStore } from '../../state/useGameStore'
+import { MAX_HEALTH, useGameStore } from '../../state/useGameStore'
 
 interface PanadoProps {
   /** World-space XZ to spawn at. */
   x: number
   z: number
-  /** Time in seconds before the bottle disappears if uncollected. */
+  /** Seconds of live play before the bottle disappears if uncollected.
+   * Time spent paused, dead or on a hidden tab doesn't count. */
   lifetime: number
   /** Health points restored on pickup. */
   heal: number
@@ -77,7 +78,10 @@ export function Panado({
   onResolve,
 }: PanadoProps) {
   const group = useRef<THREE.Group>(null)
-  const spawnedAt = useRef(performance.now())
+  /** Seconds this bottle has been collectable. Accumulated from frame
+   * deltas rather than wall-clock time, so pausing doesn't let it expire
+   * unseen. */
+  const aliveS = useRef(0)
   const resolved = useRef(false)
 
   const finish = () => {
@@ -86,14 +90,14 @@ export function Panado({
     onResolve()
   }
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     if (!group.current || resolved.current) return
     const { paused, started, health, heal } = useGameStore.getState()
     if (!started || paused || health <= 0) return
 
-    const now = performance.now()
-    const aliveMs = now - spawnedAt.current
-    if (aliveMs >= lifetime * 1000) {
+    // clamp: the first frame back from a stall can carry a huge delta
+    aliveS.current += Math.min(delta, 0.1)
+    if (aliveS.current >= lifetime) {
       group.current.visible = false
       finish()
       return
@@ -106,7 +110,9 @@ export function Panado({
       HOVER_Y + Math.sin(t * BOUNCE_HZ * Math.PI) * BOUNCE_AMP
     group.current.rotation.y = t * SPIN_RATE
 
-    if (!playerPosition.ready) return
+    // At full health, leave it for later (or a friend) instead of
+    // spending it on nothing.
+    if (!playerPosition.ready || health >= MAX_HEALTH) return
     const dx = playerPosition.x - x
     const dz = playerPosition.z - z
     if (Math.hypot(dx, dz) < PICKUP_RADIUS + PLAYER_RADIUS) {
@@ -117,7 +123,7 @@ export function Panado({
   })
 
   return (
-    <group ref={group} position={[x, HOVER_Y, z]}>
+    <group ref={group} name="panado" position={[x, HOVER_Y, z]}>
       {/* White tablet tub. No shadow: too small to read and one shadow
         * caster × N pickups respawning is wasted work. */}
       <mesh>

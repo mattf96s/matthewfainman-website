@@ -1,15 +1,21 @@
 import { useRef } from 'react'
 
-import { PLAYER_RADIUS } from '../constants'
+import { PLAYER_HEIGHT, PLAYER_RADIUS } from '../constants'
+import { playerPosition } from '../playerPosition'
 import { useGameStore } from '../../state/useGameStore'
 
 /** Once a hit lands, the hazard can't hit again for this long. */
 const HIT_COOLDOWN_MS = 1500
+/** playerPosition is the capsule centre; its feet sit this far below. */
+const CENTRE_TO_FEET = PLAYER_HEIGHT / 2 + PLAYER_RADIUS
 
 interface HazardContactOptions {
   /** Half-extents of the on-impact hit box (player radius added inside). */
   hitHalfX: number
   hitHalfZ: number
+  /** Height of the hazard's top above the road. A player whose feet are
+   * higher (mid-jump, mid-knockback arc) passes over it unharmed. */
+  hitTop: number
   /** Half-extents of the wider near-miss halo. Omit for hazards (cars)
    * that award no near-miss bonus. */
   nearHalfX?: number
@@ -37,6 +43,7 @@ interface HazardContactOptions {
 export function useHazardContact({
   hitHalfX,
   hitHalfZ,
+  hitTop,
   nearHalfX,
   nearHalfZ,
   nearMissValue = 1,
@@ -60,8 +67,11 @@ export function useHazardContact({
       return
     }
 
+    const feet = playerPosition.y - CENTRE_TO_FEET
     const inHit =
-      absX < hitHalfX + PLAYER_RADIUS && absZ < hitHalfZ + PLAYER_RADIUS
+      absX < hitHalfX + PLAYER_RADIUS &&
+      absZ < hitHalfZ + PLAYER_RADIUS &&
+      feet < hitTop
     if (inHit) {
       if (!hitInside.current && now - cooldown.current >= HIT_COOLDOWN_MS) {
         hitInside.current = true

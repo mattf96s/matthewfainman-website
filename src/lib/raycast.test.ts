@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { rayCapsuleT, raySphereT } from './raycast'
+import { rayAabbEnterT, rayCapsuleT, raySphereT } from './raycast'
 
 const ORIGIN = { x: 0, y: 1, z: 0 }
 const FORWARD = { x: 0, y: 0, z: -1 } // straight down -Z
@@ -80,3 +80,40 @@ function norm(v: { x: number; y: number; z: number }) {
   const l = Math.hypot(v.x, v.y, v.z)
   return { x: v.x / l, y: v.y / l, z: v.z / l }
 }
+
+describe('rayAabbEnterT', () => {
+  // a tram-sized box 10m ahead, spanning x -1.2..1.2, y 0..3, z -17..-3
+  const TRAM = { minX: -1.2, minY: 0, minZ: -17, maxX: 1.2, maxY: 3, maxZ: -3 }
+
+  it('enters a box dead ahead at its near face', () => {
+    expect(rayAabbEnterT(ORIGIN, FORWARD, TRAM)).toBeCloseTo(3, 5)
+  })
+
+  it('misses a box off to the side', () => {
+    const box = { ...TRAM, minX: 2, maxX: 4 }
+    expect(rayAabbEnterT(ORIGIN, FORWARD, box)).toBeNull()
+  })
+
+  it('passes over a box lower than the ray', () => {
+    const box = { ...TRAM, maxY: 0.9 }
+    expect(rayAabbEnterT(ORIGIN, FORWARD, box)).toBeNull()
+  })
+
+  it('ignores a box entirely behind the origin', () => {
+    const box = { ...TRAM, minZ: 3, maxZ: 17 }
+    expect(rayAabbEnterT(ORIGIN, FORWARD, box)).toBeNull()
+  })
+
+  it('reports a negative entry when the origin starts inside', () => {
+    const t = rayAabbEnterT({ x: 0, y: 1, z: -5 }, FORWARD, TRAM)
+    expect(t).not.toBeNull()
+    expect(t!).toBeLessThan(0)
+  })
+
+  it('handles an oblique ray through a corner', () => {
+    const d = Math.SQRT1_2
+    const t = rayAabbEnterT({ x: -5, y: 1, z: 0 }, { x: d, y: 0, z: -d }, TRAM)
+    // enters the x = -1.2 face at z = -3.8 (inside -17..-3)
+    expect(t).toBeCloseTo(3.8 / d, 5)
+  })
+})

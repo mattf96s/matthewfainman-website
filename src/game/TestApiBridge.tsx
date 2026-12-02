@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
 import { useStore, useThree } from '@react-three/fiber'
+import { useRapier, type RapierRigidBody } from '@react-three/rapier'
+import type * as THREE from 'three'
 
 import { colorForId } from '../lib/playerColor'
 import {
@@ -29,6 +31,9 @@ export interface TestApi {
      * hold steady. */
     frameCallbacks: number
   }
+  /** The live scene, for probes that inspect named objects
+   * ('player', 'tram', 'statiegeld', 'gun'). */
+  scene: THREE.Scene
   playerPosition: typeof playerPosition
   cameraState: typeof cameraState
   mobileInput: typeof mobileInput
@@ -38,6 +43,8 @@ export interface TestApi {
   /** Refresh a fake peer's snapshot so it doesn't go stale mid-test. */
   tickPeer: (id: string, x: number, y: number, z: number) => void
   despawnPeer: (id: string) => void
+  /** Move the local player (its kinematic body) to a capsule centre. */
+  teleport: (x: number, y: number, z: number) => void
 }
 
 /**
@@ -48,7 +55,9 @@ export interface TestApi {
  */
 export function TestApiBridge() {
   const gl = useThree((s) => s.gl)
+  const scene = useThree((s) => s.scene)
   const store = useStore()
+  const { world } = useRapier()
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -66,6 +75,7 @@ export function TestApiBridge() {
         frame: gl.info.render.frame,
         frameCallbacks: store.getState().internal.subscribers.length,
       }),
+      scene,
       playerPosition,
       cameraState,
       mobileInput,
@@ -86,6 +96,20 @@ export function TestApiBridge() {
           receivedAt: performance.now(),
         })
       },
+      teleport: (x, y, z) => {
+        // the player is the kinematic body sitting at playerPosition
+        const kinematic: RapierRigidBody[] = []
+        world.forEachRigidBody((b) => {
+          if (b.isKinematic()) kinematic.push(b)
+        })
+        const at = (b: RapierRigidBody) => {
+          const t = b.translation()
+          return Math.hypot(t.x - playerPosition.x, t.y - playerPosition.y, t.z - playerPosition.z)
+        }
+        const player = kinematic.find((b) => at(b) < 0.5)
+        if (!player) throw new Error('teleport: player body not found')
+        player.setTranslation({ x, y, z }, true)
+      },
       despawnPeer: (id) => {
         useGameStore.getState().removePeer(id)
         remoteSnapshots.delete(id)
@@ -96,7 +120,7 @@ export function TestApiBridge() {
     return () => {
       delete (window as Window & { __testApi?: TestApi }).__testApi
     }
-  }, [gl, store])
+  }, [gl, scene, store, world])
 
   return null
 }

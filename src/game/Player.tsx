@@ -31,6 +31,18 @@ import { INITIAL_SPAWN, randomSpawn } from './spawnPoints'
 
 /** If the player drops below this Y, the fall-off timer starts. */
 const FALL_THRESHOLD_Y = -8
+
+/**
+ * Run before Rapier's own frame callback (priority 0). Rapier steps
+ * physics in a useFrame registered ahead of every child, so at the
+ * default priority we computed a move *after* the step. The body then
+ * rendered last frame's position while the gun, sword and hazards
+ * (driven by playerPosition) were already at this frame's: a visible
+ * one-frame lead, and a frame of input lag. Negative priorities still
+ * auto-render.
+ */
+const PLAYER_FRAME_PRIORITY = -1
+
 /** How long to keep falling before respawning at the title overlay. */
 const FALL_RESET_MS = 1400
 
@@ -233,7 +245,7 @@ export function Player() {
         )
       }
     }
-  })
+  }, PLAYER_FRAME_PRIORITY)
 
   return (
     <RigidBody

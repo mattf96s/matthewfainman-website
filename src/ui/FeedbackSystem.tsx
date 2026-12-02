@@ -35,6 +35,14 @@ export function FeedbackSystem() {
     window.addEventListener('keydown', onFirstInput)
     window.addEventListener('touchstart', onFirstInput)
 
+    // Pay the audio context's construction stall while idle, before the
+    // player has touched anything, instead of on their first input.
+    // (Safari has no requestIdleCallback; a short timeout is close enough.)
+    const canIdle = typeof window.requestIdleCallback === 'function'
+    const prewarmId = canIdle
+      ? window.requestIdleCallback(() => sfx.prewarm(), { timeout: 4000 })
+      : window.setTimeout(() => sfx.prewarm(), 2000)
+
     const onLeave = () => {
       const s = useGameStore.getState()
       track('session_end', {
@@ -85,6 +93,8 @@ export function FeedbackSystem() {
     })
 
     return () => {
+      if (canIdle) window.cancelIdleCallback(prewarmId)
+      else window.clearTimeout(prewarmId)
       window.removeEventListener('pointerdown', onFirstInput)
       window.removeEventListener('keydown', onFirstInput)
       window.removeEventListener('touchstart', onFirstInput)

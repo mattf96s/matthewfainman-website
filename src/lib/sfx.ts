@@ -180,6 +180,17 @@ export function play(name: SfxName): void {
   }
 }
 
+/**
+ * Create the audio context ahead of time, while nothing is happening.
+ * Constructing one blocks the main thread for ~150–200ms in Chromium, and
+ * otherwise that happened on the player's first key press or click. A
+ * context made before any user gesture starts suspended, which is fine:
+ * the first gesture's `resume()` unlocks it, and resuming costs nothing.
+ */
+export function prewarm(): void {
+  ensureContext()
+}
+
 /** Resume the audio context — call once from a user-gesture handler so
  * browsers allow sound to play. */
 export function resume(): void {

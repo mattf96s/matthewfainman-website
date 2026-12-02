@@ -179,15 +179,19 @@ test.describe('perf budget', () => {
     const afterFirstTour = await geometries(page)
 
     // a second tour over the same spawn pool must add ~nothing; a real
-    // per-respawn leak would keep growing linearly (~36/hop when this
-    // test was written against a hypothetical regression)
+    // per-respawn leak would keep growing linearly (~36/hop, ~540 over
+    // this tour, when this test was written against a hypothetical
+    // regression). The allowance is first sightings, not leaks: a bike
+    // or Panado uploads its ~6 geometries the first time it rides or
+    // spawns into view, on random 5–18 s timers, so a few of those can
+    // land in the second tour (measured 5–44 on a leak-free build).
     await respawnTour(page, 15)
     const afterSecondTour = await geometries(page)
 
     expect(
       afterSecondTour - afterFirstTour,
       'second-tour geometry growth',
-    ).toBeLessThanOrEqual(25)
+    ).toBeLessThanOrEqual(70)
   })
 
   test('peer churn plateaus — despawned avatars free their geometry', async ({

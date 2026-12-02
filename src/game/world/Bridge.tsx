@@ -10,6 +10,7 @@ import {
   SURFACE_THICKNESS,
   X_CANAL,
 } from './constants'
+import { mergeParts, type Part } from './mergeParts'
 
 interface BridgeProps {
   z: number
@@ -58,10 +59,87 @@ function buildWallShape(): THREE.Shape {
 
 const cachedWallShape = buildWallShape()
 
+/** Railing height above the deck, and the extra metres it overhangs the
+ * canal at each end. */
+const RAIL_HEIGHT = 1.0
+const RAIL_LENGTH = CANAL_WIDTH + 0.4
+const BALUSTER_SPACING = 0.3
+
+interface BridgeIron {
+  /** Handrails, end posts and finials: the parts big enough to cast a
+   * readable shadow. */
+  heavy: THREE.BufferGeometry
+  /** Balusters and bottom rails: too thin for the 512² shadow map, so
+   * they stay out of the shadow pass. */
+  fine: THREE.BufferGeometry
+  /** The dressed-stone cap along each parapet. */
+  caps: THREE.BufferGeometry
+}
+
+/**
+ * Both railings (and the cap stones) of one bridge, baked into three
+ * merged meshes in bridge-local space. As separate meshes they cost ~70
+ * draw calls per bridge (one per baluster); merged they cost 3.
+ */
+function buildIron(width: number): BridgeIron {
+  const heavy: Part[] = []
+  const fine: Part[] = []
+  const caps: Part[] = []
+  const baseY = SLAB_LIFT
+  const topRailY = baseY + RAIL_HEIGHT
+  const bottomRailY = baseY + 0.14
+  const count = Math.max(2, Math.floor(RAIL_LENGTH / BALUSTER_SPACING))
+  const sideways: [number, number, number] = [0, 0, Math.PI / 2]
+
+  for (const z of [-width / 2, width / 2]) {
+    heavy.push({
+      geometry: new THREE.CylinderGeometry(0.045, 0.045, RAIL_LENGTH, 10),
+      position: [0, topRailY, z],
+      rotation: sideways,
+      color: COLOR_RAIL,
+    })
+    fine.push({
+      geometry: new THREE.CylinderGeometry(0.025, 0.025, RAIL_LENGTH, 8),
+      position: [0, bottomRailY, z],
+      rotation: sideways,
+      color: COLOR_RAIL,
+    })
+    for (let i = 0; i < count; i++) {
+      fine.push({
+        geometry: new THREE.CylinderGeometry(0.018, 0.018, RAIL_HEIGHT - 0.14, 6),
+        position: [
+          -RAIL_LENGTH / 2 + (i + 0.5) * (RAIL_LENGTH / count),
+          baseY + (RAIL_HEIGHT + 0.14) / 2,
+          z,
+        ],
+        color: COLOR_RAIL,
+      })
+    }
+    for (const x of [-RAIL_LENGTH / 2, RAIL_LENGTH / 2]) {
+      heavy.push({
+        geometry: new THREE.CylinderGeometry(0.07, 0.07, RAIL_HEIGHT + 0.18, 8),
+        position: [x, baseY + (RAIL_HEIGHT + 0.18) / 2, z],
+        color: COLOR_POST,
+      })
+      heavy.push({
+        geometry: new THREE.SphereGeometry(0.085, 10, 8),
+        position: [x, baseY + RAIL_HEIGHT + 0.26, z],
+        color: COLOR_POST,
+      })
+    }
+    caps.push({
+      geometry: new THREE.BoxGeometry(CANAL_WIDTH + 0.6, 0.09, 0.22),
+      position: [0, SLAB_LIFT + 0.045, z],
+      color: COLOR_CAP,
+    })
+  }
+  return { heavy: mergeParts(heavy), fine: mergeParts(fine), caps: mergeParts(caps) }
+}
+
 /**
  * A stone-arched canal bridge with iron railings: extruded segmental
  * arch underneath, flat stone deck, and an ornate balustrade with
- * finial-capped corner posts. Replaces the old plank-and-rail look.
+ * finial-capped corner posts.
  */
 export function Bridge({ z, width = 4 }: BridgeProps) {
   const wallGeometry = useMemo(() => {
@@ -73,9 +151,7 @@ export function Bridge({ z, width = 4 }: BridgeProps) {
     g.translate(0, 0, -width / 2)
     return g
   }, [width])
-
-  const railLength = CANAL_WIDTH + 0.4
-  const railHeight = 1.0
+  const iron = useMemo(() => buildIron(width), [width])
 
   return (
     <group>
@@ -89,6 +165,19 @@ export function Bridge({ z, width = 4 }: BridgeProps) {
         <meshStandardMaterial color={COLOR_STONE} roughness={0.95} />
       </mesh>
 
+      {/* railings + cap stones, three merged meshes */}
+      <group position={[X_CANAL, 0, z]}>
+        <mesh geometry={iron.heavy} castShadow>
+          <meshStandardMaterial vertexColors roughness={0.5} metalness={0.5} />
+        </mesh>
+        <mesh geometry={iron.fine}>
+          <meshStandardMaterial vertexColors roughness={0.6} metalness={0.4} />
+        </mesh>
+        <mesh geometry={iron.caps} receiveShadow>
+          <meshStandardMaterial vertexColors roughness={0.85} />
+        </mesh>
+      </group>
+
       <RigidBody type="fixed" colliders={false}>
         {/* Walkable deck slab */}
         <mesh
@@ -99,32 +188,6 @@ export function Bridge({ z, width = 4 }: BridgeProps) {
           <boxGeometry args={[SLAB_EXTENT, SURFACE_THICKNESS, width]} />
           <meshStandardMaterial color={COLOR_DECK} roughness={0.85} />
         </mesh>
-
-        {/* Lighter cap stones running along the top edge of each side
-          * wall, just below the railing — reads as the typical
-          * dressed-stone parapet on Amsterdam canal bridges */}
-        {[-width / 2, width / 2].map((zo, i) => (
-          <mesh
-            key={`cap-${i}`}
-            position={[X_CANAL, SLAB_LIFT + 0.045, z + zo]}
-            receiveShadow
-          >
-            <boxGeometry args={[CANAL_WIDTH + 0.6, 0.09, 0.22]} />
-            <meshStandardMaterial color={COLOR_CAP} roughness={0.85} />
-          </mesh>
-        ))}
-
-        {/* Iron railings on both long sides */}
-        <Railing
-          z={z + width / 2}
-          length={railLength}
-          height={railHeight}
-        />
-        <Railing
-          z={z - width / 2}
-          length={railLength}
-          height={railHeight}
-        />
 
         {/* Walkable surface collider */}
         <CuboidCollider
@@ -137,112 +200,11 @@ export function Bridge({ z, width = 4 }: BridgeProps) {
         {[-width / 2, width / 2].map((zo, i) => (
           <CuboidCollider
             key={`b-${i}`}
-            args={[railLength / 2, railHeight / 2, 0.06]}
-            position={[X_CANAL, railHeight / 2 + SLAB_LIFT, z + zo]}
+            args={[RAIL_LENGTH / 2, RAIL_HEIGHT / 2, 0.06]}
+            position={[X_CANAL, RAIL_HEIGHT / 2 + SLAB_LIFT, z + zo]}
           />
         ))}
       </RigidBody>
-    </group>
-  )
-}
-
-interface RailingProps {
-  z: number
-  length: number
-  height: number
-}
-
-function Railing({ z, length, height }: RailingProps) {
-  const balusters = useMemo(() => {
-    const arr: number[] = []
-    const spacing = 0.3
-    const count = Math.max(2, Math.floor(length / spacing))
-    for (let i = 0; i < count; i++) {
-      arr.push(-length / 2 + (i + 0.5) * (length / count))
-    }
-    return arr
-  }, [length])
-
-  const baseY = SLAB_LIFT
-  const topRailY = baseY + height
-  const bottomRailY = baseY + 0.14
-
-  return (
-    <group position={[X_CANAL, 0, z]}>
-      {/* top handrail — only the handrail casts a shadow; the thin
-        * balusters and bottom rail are too narrow for the shadow map
-        * to resolve and were costing >60 draw-calls per railing. */}
-      <mesh
-        position={[0, topRailY, 0]}
-        rotation={[0, 0, Math.PI / 2]}
-        castShadow
-      >
-        <cylinderGeometry args={[0.045, 0.045, length, 10]} />
-        <meshStandardMaterial
-          color={COLOR_RAIL}
-          roughness={0.5}
-          metalness={0.45}
-        />
-      </mesh>
-
-      {/* bottom rail */}
-      <mesh
-        position={[0, bottomRailY, 0]}
-        rotation={[0, 0, Math.PI / 2]}
-      >
-        <cylinderGeometry args={[0.025, 0.025, length, 8]} />
-        <meshStandardMaterial
-          color={COLOR_RAIL}
-          roughness={0.55}
-          metalness={0.45}
-        />
-      </mesh>
-
-      {/* balusters */}
-      {balusters.map((bx, i) => (
-        <mesh
-          key={`bal-${i}`}
-          position={[bx, baseY + (height + 0.14) / 2, 0]}
-        >
-          <cylinderGeometry
-            args={[0.018, 0.018, height - 0.14, 6]}
-          />
-          <meshStandardMaterial
-            color={COLOR_RAIL}
-            roughness={0.6}
-            metalness={0.4}
-          />
-        </mesh>
-      ))}
-
-      {/* end posts with finial caps */}
-      {[-length / 2, length / 2].map((bx) => (
-        <group key={`post-${bx}`} position={[bx, 0, 0]}>
-          <mesh
-            position={[0, baseY + (height + 0.18) / 2, 0]}
-            castShadow
-          >
-            <cylinderGeometry
-              args={[0.07, 0.07, height + 0.18, 8]}
-            />
-            <meshStandardMaterial
-              color={COLOR_POST}
-              roughness={0.5}
-              metalness={0.5}
-            />
-          </mesh>
-          <mesh
-            position={[0, baseY + height + 0.26, 0]}
-          >
-            <sphereGeometry args={[0.085, 10, 8]} />
-            <meshStandardMaterial
-              color={COLOR_POST}
-              roughness={0.45}
-              metalness={0.55}
-            />
-          </mesh>
-        </group>
-      ))}
     </group>
   )
 }

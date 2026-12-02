@@ -10,6 +10,7 @@ import { useGameStore } from '../../state/useGameStore'
 import { BLOCK_LENGTH } from '../world/constants'
 import { TramBody } from './TramBody'
 import { useHazardContact } from './useHazardContact'
+import { useVehicleBox } from './vehicleBoxes'
 
 const TRAM_LENGTH = 14
 const TRAM_WIDTH = 2.4
@@ -55,9 +56,17 @@ export function Tram({
   const stoppedThisPass = useRef(false)
   const takeDamage = useGameStore((s) => s.takeDamage)
 
+  const box = useVehicleBox({
+    halfX: TRAM_WIDTH / 2,
+    halfZ: TRAM_LENGTH / 2,
+    height: TRAM_HEIGHT,
+    blocksShots: true,
+  })
+
   const contact = useHazardContact({
     hitHalfX: HIT_HALF_WIDTH,
     hitHalfZ: TRAM_LENGTH / 2,
+    hitTop: TRAM_HEIGHT,
     nearHalfX: NEAR_HALF_WIDTH,
     nearHalfZ: NEAR_HALF_LENGTH,
     // a tram near-miss is worth double — it would have been instant lose
@@ -104,6 +113,10 @@ export function Tram({
       y: TRAM_HEIGHT / 2,
       z: z.current,
     })
+    box.x = x
+    box.z = z.current
+    box.active = true
+    box.moving = dwellRemaining.current <= 0
 
     if (!playerPosition.ready) return
     contact.update(
@@ -116,6 +129,7 @@ export function Tram({
   return (
     <RigidBody
       ref={body}
+      name="tram"
       type="kinematicPosition"
       colliders={false}
       position={[x, TRAM_HEIGHT / 2, startZ]}

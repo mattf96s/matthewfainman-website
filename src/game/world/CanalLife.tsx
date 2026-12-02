@@ -1,19 +1,15 @@
+import { useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
 import { CuboidCollider, RigidBody } from '@react-three/rapier'
+import type * as THREE from 'three'
 
-import { Boat, type BoatVariant } from './Boat'
+import { Boat, BOAT_WATER_Y, type BoatSpec } from './Boat'
 import { Duck } from './Duck'
-import { CANAL_DEPTH, CANAL_WIDTH, X_CANAL } from './constants'
+import { CANAL_LENGTH, CANAL_WIDTH, X_CANAL } from './constants'
 
-interface MooredBoat {
+interface MooredBoat extends BoatSpec {
   side: 'west' | 'east'
   z: number
-  length?: number
-  width?: number
-  variant?: BoatVariant
-  hullColor?: string
-  trimColor?: string
-  cabinColor?: string
-  roofColor?: string
   /** If set, rotate 180° so the bow points -Z instead of +Z. Mixes
    * up the mooring direction along the bank. */
   flip?: boolean
@@ -24,10 +20,9 @@ const BANK_INNER = CANAL_WIDTH / 2
 /** Small water gap between the bank and the moored boat's broadside. */
 const BANK_GAP = 0.15
 
-/** World Y of the boat's deck top, where the player stands. Matches the
- * `waterY` in `Boat.tsx` (waterline + a sliver) — bobbing is ignored
- * for the static collider. */
-const BOAT_DECK_Y = -CANAL_DEPTH + 0.16
+/** World Y of the boat's deck top, where the player stands — bobbing is
+ * ignored for the static collider. */
+const BOAT_DECK_Y = BOAT_WATER_Y
 /** Half-height of the boat's deck collider — thick enough to catch the
  * player at high vertical speeds without poking above the visible deck. */
 const BOAT_COLLIDER_HALF_H = 0.08
@@ -116,70 +111,102 @@ const MOORED: MooredBoat[] = [
     hullColor: '#1a1612', trimColor: '#b8a87a' },
 ]
 
+/** Everything the per-frame bob needs for one boat. */
+interface FloatingBoat extends BoatSpec {
+  x: number
+  z: number
+  rotationY: number
+  /** Drift speed along the canal, m/s. 0 = moored. */
+  driftZ: number
+  /** Moored boats get a deck collider to stand on. */
+  moored: boolean
+}
+
+const FLOATING: readonly FloatingBoat[] = [
+  ...MOORED.map((b): FloatingBoat => {
+    const width = b.width ?? 1.7
+    const inset = BANK_GAP + width / 2
+    return {
+      ...b,
+      length: b.length ?? 5.4,
+      width,
+      x: b.side === 'west' ? X_CANAL - BANK_INNER + inset : X_CANAL + BANK_INNER - inset,
+      rotationY: b.flip ? Math.PI : 0,
+      driftZ: 0,
+      moored: true,
+    }
+  }),
+  // drifting boats down the canal centreline
+  { x: X_CANAL, z: -12, rotationY: 0, length: 5.5, variant: 'open', hullColor: '#1c1a14', trimColor: '#e4d8b6', driftZ: 0.35, moored: false },
+  { x: X_CANAL, z: 12, rotationY: Math.PI, length: 5, variant: 'covered', hullColor: '#1a2a36', trimColor: '#c8b896', driftZ: -0.25, moored: false },
+]
+
+/** Drifting boats wrap round before reaching the canal's ends. */
+const DRIFT_RANGE = CANAL_LENGTH / 2 - 4
+
 /**
- * Densely-moored canal boats: a long row along each bank with mixed
- * sloops, covered hulls, wheelhouses, and houseboats. Plus two
- * drifting boats down the centreline and a handful of birds.
+ * Moored and drifting boats plus a few ducks on the gracht. Every boat
+ * bobs from this one frame callback rather than one callback per boat.
  */
 export function CanalLife() {
+  const groups = useRef<(THREE.Group | null)[]>([])
+  const driftZ = useRef<number[]>(FLOATING.map((b) => b.z))
+  const phases = useRef<number[] | null>(null)
+  if (phases.current === null) {
+    phases.current = FLOATING.map(() => Math.random() * Math.PI * 2)
+  }
+
+  useFrame((state, delta) => {
+    const time = state.clock.elapsedTime
+    const phase = phases.current!
+    for (let i = 0; i < FLOATING.length; i++) {
+      const g = groups.current[i]
+      if (!g) continue
+      const b = FLOATING[i]!
+      if (b.driftZ !== 0) {
+        let z = driftZ.current[i]! + b.driftZ * delta
+        if (z > DRIFT_RANGE) z = -DRIFT_RANGE
+        else if (z < -DRIFT_RANGE) z = DRIFT_RANGE
+        driftZ.current[i] = z
+      }
+      const t = time + phase[i]!
+      g.position.x = b.x + Math.sin(t * 0.45) * 0.03
+      g.position.y = BOAT_WATER_Y + Math.sin(t * 0.6) * 0.03
+      g.position.z = driftZ.current[i]!
+      g.rotation.z = Math.sin(t * 0.4) * 0.012
+    }
+  })
+
   return (
     <>
-      {MOORED.map((b, i) => {
-        const width = b.width ?? 1.7
-        const length = b.length ?? 5.4
-        // Sit the boat's broadside flush against the bank with a small
-        // water gap. Centre X is bank_inner_edge ± (gap + half_width).
-        const inset = BANK_GAP + width / 2
-        const x =
-          b.side === 'west'
-            ? X_CANAL - BANK_INNER + inset
-            : X_CANAL + BANK_INNER - inset
-        // Long axis along Z — boats parallel to the canal. Flip 180°
-        // for some boats to vary which way the bow points.
-        const rotY = b.flip ? Math.PI : 0
-        return (
-          <group key={`boat-${i}`}>
-            <Boat
-              position={[x, b.z]}
-              rotationY={rotY}
-              length={length}
-              width={width}
-              variant={b.variant ?? 'open'}
-              hullColor={b.hullColor}
-              trimColor={b.trimColor}
-              cabinColor={b.cabinColor}
-              roofColor={b.roofColor}
-            />
-            {/* Static deck collider so the player can stand on / hop
-              * between boats. The visible boat bobs ±0.03 m; we ignore
-              * that and put the collider at the resting deck level. */}
-            <RigidBody type="fixed" colliders={false} position={[x, BOAT_DECK_Y, b.z]}>
+      {FLOATING.map((b, i) => (
+        <group key={`boat-${i}`}>
+          <Boat
+            ref={(g) => {
+              groups.current[i] = g
+            }}
+            position={[b.x, b.z]}
+            rotationY={b.rotationY}
+            length={b.length}
+            width={b.width}
+            variant={b.variant}
+            hullColor={b.hullColor}
+            trimColor={b.trimColor}
+            cabinColor={b.cabinColor}
+            roofColor={b.roofColor}
+          />
+          {/* Static deck collider so the player can stand on / hop
+            * between boats. The visible boat bobs ±0.03 m; we ignore
+            * that and put the collider at the resting deck level. */}
+          {b.moored && (
+            <RigidBody type="fixed" colliders={false} position={[b.x, BOAT_DECK_Y, b.z]}>
               <CuboidCollider
-                args={[width / 2 * 0.85, BOAT_COLLIDER_HALF_H, length / 2 * 0.85]}
+                args={[(b.width! / 2) * 0.85, BOAT_COLLIDER_HALF_H, (b.length! / 2) * 0.85]}
               />
             </RigidBody>
-          </group>
-        )
-      })}
-
-      {/* drifting boats down the canal centreline */}
-      <Boat
-        position={[X_CANAL, -12]}
-        length={5.5}
-        variant="open"
-        hullColor="#1c1a14"
-        trimColor="#e4d8b6"
-        driftZ={0.35}
-      />
-      <Boat
-        position={[X_CANAL, 12]}
-        rotationY={Math.PI}
-        length={5}
-        variant="covered"
-        hullColor="#1a2a36"
-        trimColor="#c8b896"
-        driftZ={-0.25}
-      />
+          )}
+        </group>
+      ))}
 
       {/* birds */}
       <Duck position={[X_CANAL - 1.6, -15]} driftZ={0.3} />

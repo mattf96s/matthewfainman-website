@@ -92,6 +92,26 @@ export const Z_CROSS_LANE_NORTH = CROSS_STREET_Z + CROSS_ROAD_DEPTH / 4
 
 export const X_HOUSE_FRONT = X_HOUSE_SIDEWALK + HOUSE_SIDEWALK_WIDTH / 2
 
+// house rows — shared by HouseRow and the shot-blocking bounds
+export const HOUSE_WIDTH = 5
+export const HOUSE_DEPTH = 8
+export const HOUSE_GAP = 0.4
+export const SHOP_DEPTH = 5
+export const SHOP_HEIGHT = 4.4
+/** Houses per row, and the Z of the first house's centre. */
+export const HOUSE_COUNT = Math.floor(BLOCK_LENGTH / (HOUSE_WIDTH + HOUSE_GAP))
+export const HOUSE_ROW_START_Z =
+  -((HOUSE_COUNT - 1) * (HOUSE_WIDTH + HOUSE_GAP)) / 2
+
+/** Landmark clock tower, in the open quadrant north of the cross-street. */
+export const CLOCK_TOWER_POSITION: [number, number, number] = [
+  X_HOUSE_FRONT + 4,
+  0,
+  CROSS_STREET_Z + 12,
+]
+export const CLOCK_TOWER_BASE_WIDTH = 6
+export const CLOCK_TOWER_BASE_HEIGHT = 12
+
 export const CANAL_DEPTH = 1.2
 
 // colours
@@ -105,7 +125,6 @@ export const COLOR_TRAM_LANE = '#363535'
 export const COLOR_FIETSPAD = '#9a3a2a'
 export const COLOR_CANAL = '#3d6470'
 export const COLOR_BRIDGE = '#7a6a55'
-
 // brick / house palette
 export const HOUSE_BRICKS = [
   '#a04a3b',

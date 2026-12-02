@@ -3,6 +3,7 @@ import { Canvas } from '@react-three/fiber'
 import { KeyboardControls } from '@react-three/drei'
 import { Physics } from '@react-three/rapier'
 
+import { ContextLossWatcher } from './ContextLossWatcher'
 import { FollowCamera } from './FollowCamera'
 import { FpsTracker } from './FpsTracker'
 import { FrameloopGovernor } from './FrameloopGovernor'
@@ -93,6 +94,7 @@ export function Game() {
         {/* Halt the render loop while the tab is hidden so an idle tab in the
           * background costs ~0 CPU instead of cooking the laptop. */}
         <FrameloopGovernor />
+        <ContextLossWatcher />
         {/* Re-render the static-sun shadow map on a timer, not every frame. */}
         <ShadowThrottle />
 

@@ -2,13 +2,15 @@ import { useMemo } from 'react'
 import { RigidBody, CuboidCollider } from '@react-three/rapier'
 import * as THREE from 'three'
 
+import { CLOCK_TOWER_BASE_HEIGHT, CLOCK_TOWER_BASE_WIDTH } from './constants'
+
 interface ClockTowerProps {
   position: [number, number, number]
 }
 
-const BASE_W = 6
-const BASE_D = 6
-const BASE_H = 12
+const BASE_W = CLOCK_TOWER_BASE_WIDTH
+const BASE_D = CLOCK_TOWER_BASE_WIDTH
+const BASE_H = CLOCK_TOWER_BASE_HEIGHT
 
 const SPIRE_H = 14
 const SPIRE_RADIUS = BASE_W / 2.4

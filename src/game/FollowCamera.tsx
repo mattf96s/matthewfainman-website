@@ -20,8 +20,14 @@ export function FollowCamera() {
    * depth-first walk of the whole scene graph (~0.2ms/frame here); only
    * search again if the cached object has been unmounted. */
   const playerObj = useRef<THREE.Object3D | null>(null)
+  /** Shake jitter added last frame. Taken back out before the follow
+   * lerp, so the jitter doesn't feed into where the camera eases from. */
+  const shakeOffset = useRef(new THREE.Vector3())
 
   useFrame((_, delta) => {
+    camera.position.sub(shakeOffset.current)
+    shakeOffset.current.set(0, 0, 0)
+
     let player = playerObj.current
     if (!player?.parent) {
       player = scene.getObjectByName('player') ?? null
@@ -50,14 +56,17 @@ export function FollowCamera() {
 
     camera.position.lerp(desired.current, frameLerp(CAMERA_LERP, delta))
 
-    // shake offset — decays over the remaining shake window
+    // shake: full strength, fading out over the shake's last fadeMs
     const now = performance.now()
     if (now < cameraState.shakeUntil && cameraState.shakeMagnitude > 0) {
-      const remaining = (cameraState.shakeUntil - now) / 350
+      const remaining = (cameraState.shakeUntil - now) / cameraState.shakeFadeMs
       const k = cameraState.shakeMagnitude * Math.max(0, Math.min(1, remaining))
-      camera.position.x += (Math.random() - 0.5) * k * 2
-      camera.position.y += (Math.random() - 0.5) * k * 2
-      camera.position.z += (Math.random() - 0.5) * k * 2
+      shakeOffset.current.set(
+        (Math.random() - 0.5) * k * 2,
+        (Math.random() - 0.5) * k * 2,
+        (Math.random() - 0.5) * k * 2,
+      )
+      camera.position.add(shakeOffset.current)
     }
 
     // Look along the aim direction, past the player, instead of at the

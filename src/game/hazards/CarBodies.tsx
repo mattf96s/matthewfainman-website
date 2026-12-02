@@ -38,47 +38,6 @@ function profileGeometry(
   return geo
 }
 
-function Wheels({
-  axle,
-  radius,
-  halfWidth,
-  rim = false,
-}: {
-  axle: number
-  radius: number
-  halfWidth: number
-  /** Show an alloy hub (Tesla); microcars keep plain black wheels. */
-  rim?: boolean
-}) {
-  const spots: [number, number][] = [
-    [halfWidth, axle],
-    [-halfWidth, axle],
-    [halfWidth, -axle],
-    [-halfWidth, -axle],
-  ]
-  return (
-    <>
-      {spots.map(([wx, wz], i) => (
-        <group key={i} position={[wx, radius, wz]} rotation={[0, 0, Math.PI / 2]}>
-          {/* tyre */}
-          <mesh castShadow>
-            <cylinderGeometry args={[radius, radius, 0.2, 16]} />
-            <meshStandardMaterial color="#16161a" roughness={0.85} />
-          </mesh>
-          {/* alloy hub — slightly longer than the tyre so the grey face
-            * shows in the centre of the black tyre ring on both sides */}
-          {rim && (
-            <mesh>
-              <cylinderGeometry args={[radius * 0.62, radius * 0.62, 0.24, 16]} />
-              <meshStandardMaterial color="#bdc1c7" roughness={0.4} metalness={0.5} />
-            </mesh>
-          )}
-        </group>
-      ))}
-    </>
-  )
-}
-
 // ---- Tesla (sleek fastback sedan) ----
 
 // Lower body up to the beltline (full width). A short tail and long cabin
@@ -129,46 +88,6 @@ function getTeslaGeo() {
   return teslaGeo
 }
 
-function TeslaBody({ color, registerTailMat }: CarBodyProps) {
-  const { bodyGeo, glassGeo } = getTeslaGeo()
-
-  return (
-    <group>
-      <mesh geometry={bodyGeo} castShadow receiveShadow>
-        <meshStandardMaterial color={color} roughness={0.3} metalness={0.5} flatShading />
-      </mesh>
-      <mesh geometry={glassGeo}>
-        <meshStandardMaterial color="#141a22" roughness={0.1} metalness={0.6} flatShading />
-      </mesh>
-
-      <Wheels axle={1.46} radius={0.34} halfWidth={0.9} rim />
-
-      {/* sleek dark headlight units with a faint LED accent */}
-      {[-0.6, 0.6].map((wx) => (
-        <mesh key={wx} position={[wx, 0.62, 2.18]}>
-          <boxGeometry args={[0.5, 0.1, 0.06]} />
-          <meshStandardMaterial
-            color="#1a1d22"
-            emissive="#cfe0ff"
-            emissiveIntensity={0.25}
-            roughness={0.3}
-          />
-        </mesh>
-      ))}
-      {/* full-width tail light bar (the Tesla cue) */}
-      <mesh position={[0, 0.62, -2.32]}>
-        <boxGeometry args={[1.42, 0.1, 0.05]} />
-        <meshStandardMaterial
-          ref={(m) => registerTailMat(0, m)}
-          color="#c22"
-          emissive="#e23838"
-          emissiveIntensity={0.55}
-        />
-      </mesh>
-    </group>
-  )
-}
-
 // ---- Microcar (tall, stubby bubble car) ----
 
 const MICRO_LOWER: readonly [number, number][] = [
@@ -200,53 +119,192 @@ function getMicroGeo() {
   return microGeo
 }
 
-function MicrocarBody({ color, registerTailMat }: CarBodyProps) {
+type Vec3 = [number, number, number]
+
+/** Material settings for one car part. */
+export interface CarPartMaterial {
+  color?: string
+  roughness?: number
+  metalness?: number
+  flatShading?: boolean
+  emissive?: string
+  emissiveIntensity?: number
+}
+
+/**
+ * One kind of part on a car (tyre, headlight, …) and every place it
+ * appears, in the car's own frame (ground at y = 0, nose toward +Z).
+ * Live cars render one mesh per copy; parked cars instance each part
+ * across the whole row.
+ */
+export interface CarPartSpec {
+  key: string
+  /** Shared across every car: built once, never disposed. */
+  geometry: THREE.BufferGeometry
+  material: CarPartMaterial
+  /** Takes the car's body colour instead of `material.color`. */
+  paint?: boolean
+  /** The tail lights Car flares under braking, in `at` order. */
+  tail?: boolean
+  castShadow?: boolean
+  receiveShadow?: boolean
+  at: readonly { position: Vec3; rotation?: Vec3 }[]
+}
+
+/** Four wheel spots, axles along X (the cylinder lies on its side). */
+function wheelSpots(axle: number, radius: number, halfWidth: number) {
+  const sideways: Vec3 = [0, 0, Math.PI / 2]
+  return [
+    { position: [halfWidth, radius, axle] as Vec3, rotation: sideways },
+    { position: [-halfWidth, radius, axle] as Vec3, rotation: sideways },
+    { position: [halfWidth, radius, -axle] as Vec3, rotation: sideways },
+    { position: [-halfWidth, radius, -axle] as Vec3, rotation: sideways },
+  ]
+}
+
+const TAIL_MATERIAL: CarPartMaterial = {
+  color: '#c22',
+  emissive: '#e23838',
+  emissiveIntensity: 0.55,
+}
+
+const partCache: Partial<Record<CarShape, readonly CarPartSpec[]>> = {}
+
+/** Every part of a car of this shape. Built once per shape. */
+export function carParts(shape: CarShape): readonly CarPartSpec[] {
+  const cached = partCache[shape]
+  if (cached) return cached
+  const parts: CarPartSpec[] =
+    shape === 'tesla' ? buildTeslaParts() : buildMicrocarParts()
+  partCache[shape] = parts
+  return parts
+}
+
+function buildTeslaParts(): CarPartSpec[] {
+  const { bodyGeo, glassGeo } = getTeslaGeo()
+  const wheels = wheelSpots(1.46, 0.34, 0.9)
+  return [
+    {
+      key: 'body',
+      geometry: bodyGeo,
+      material: { roughness: 0.3, metalness: 0.5, flatShading: true },
+      paint: true,
+      castShadow: true,
+      receiveShadow: true,
+      at: [{ position: [0, 0, 0] }],
+    },
+    {
+      key: 'glass',
+      geometry: glassGeo,
+      material: { color: '#141a22', roughness: 0.1, metalness: 0.6, flatShading: true },
+      at: [{ position: [0, 0, 0] }],
+    },
+    {
+      key: 'tyre',
+      geometry: new THREE.CylinderGeometry(0.34, 0.34, 0.2, 16),
+      material: { color: '#16161a', roughness: 0.85 },
+      castShadow: true,
+      at: wheels,
+    },
+    {
+      // alloy hub: slightly longer than the tyre so the grey face shows
+      // in the centre of the black tyre ring on both sides
+      key: 'hub',
+      geometry: new THREE.CylinderGeometry(0.34 * 0.62, 0.34 * 0.62, 0.24, 16),
+      material: { color: '#bdc1c7', roughness: 0.4, metalness: 0.5 },
+      at: wheels,
+    },
+    {
+      // sleek dark headlight units with a faint LED accent
+      key: 'headlight',
+      geometry: new THREE.BoxGeometry(0.5, 0.1, 0.06),
+      material: { color: '#1a1d22', emissive: '#cfe0ff', emissiveIntensity: 0.25, roughness: 0.3 },
+      at: [{ position: [-0.6, 0.62, 2.18] }, { position: [0.6, 0.62, 2.18] }],
+    },
+    {
+      // full-width tail light bar (the Tesla cue)
+      key: 'tail',
+      geometry: new THREE.BoxGeometry(1.42, 0.1, 0.05),
+      material: TAIL_MATERIAL,
+      tail: true,
+      at: [{ position: [0, 0.62, -2.32] }],
+    },
+  ]
+}
+
+function buildMicrocarParts(): CarPartSpec[] {
   const { bodyGeo, glassGeo } = getMicroGeo()
-
-  return (
-    <group>
-      <mesh geometry={bodyGeo} castShadow receiveShadow>
-        <meshStandardMaterial color={color} roughness={0.5} metalness={0.3} flatShading />
-      </mesh>
-      <mesh geometry={glassGeo}>
-        <meshStandardMaterial color="#12171d" roughness={0.12} metalness={0.5} flatShading />
-      </mesh>
-
-      <Wheels axle={0.92} radius={0.38} halfWidth={0.72} />
-
-      {/* stubby round-ish headlights */}
-      {[-0.5, 0.5].map((wx) => (
-        <mesh key={wx} position={[wx, 0.58, 1.24]}>
-          <boxGeometry args={[0.3, 0.16, 0.05]} />
-          <meshStandardMaterial color="#f2f4f6" emissive="#ffedb0" emissiveIntensity={0.5} />
-        </mesh>
-      ))}
-      {/* twin tail lights */}
-      {[-0.5, 0.5].map((wx, i) => (
-        <mesh key={wx} position={[wx, 0.7, -1.28]}>
-          <boxGeometry args={[0.26, 0.16, 0.05]} />
-          <meshStandardMaterial
-            ref={(m) => registerTailMat(i, m)}
-            color="#c22"
-            emissive="#e23838"
-            emissiveIntensity={0.55}
-          />
-        </mesh>
-      ))}
-    </group>
-  )
+  return [
+    {
+      key: 'body',
+      geometry: bodyGeo,
+      material: { roughness: 0.5, metalness: 0.3, flatShading: true },
+      paint: true,
+      castShadow: true,
+      receiveShadow: true,
+      at: [{ position: [0, 0, 0] }],
+    },
+    {
+      key: 'glass',
+      geometry: glassGeo,
+      material: { color: '#12171d', roughness: 0.12, metalness: 0.5, flatShading: true },
+      at: [{ position: [0, 0, 0] }],
+    },
+    {
+      // plain black wheels, no alloy hub
+      key: 'tyre',
+      geometry: new THREE.CylinderGeometry(0.38, 0.38, 0.2, 16),
+      material: { color: '#16161a', roughness: 0.85 },
+      castShadow: true,
+      at: wheelSpots(0.92, 0.38, 0.72),
+    },
+    {
+      // stubby round-ish headlights
+      key: 'headlight',
+      geometry: new THREE.BoxGeometry(0.3, 0.16, 0.05),
+      material: { color: '#f2f4f6', emissive: '#ffedb0', emissiveIntensity: 0.5 },
+      at: [{ position: [-0.5, 0.58, 1.24] }, { position: [0.5, 0.58, 1.24] }],
+    },
+    {
+      // twin tail lights
+      key: 'tail',
+      geometry: new THREE.BoxGeometry(0.26, 0.16, 0.05),
+      material: TAIL_MATERIAL,
+      tail: true,
+      at: [{ position: [-0.5, 0.7, -1.28] }, { position: [0.5, 0.7, -1.28] }],
+    },
+  ]
 }
 
 /** Procedural car body, selected by shape. Designed ground-relative
- * (wheels touch y=0) and facing +Z. */
+ * (wheels touch y=0) and facing +Z. One mesh per part copy, so Car can
+ * flare individual tail-light materials. Parked cars instance the same
+ * parts instead (see ParkedCars). */
 export function CarBody({
   shape,
   color,
   registerTailMat,
 }: CarBodyProps & { shape: CarShape }) {
-  return shape === 'microcar' ? (
-    <MicrocarBody color={color} registerTailMat={registerTailMat} />
-  ) : (
-    <TeslaBody color={color} registerTailMat={registerTailMat} />
+  return (
+    <group>
+      {carParts(shape).map((part) =>
+        part.at.map((t, i) => (
+          <mesh
+            key={`${part.key}-${i}`}
+            geometry={part.geometry}
+            position={t.position}
+            rotation={t.rotation ?? [0, 0, 0]}
+            castShadow={part.castShadow ?? false}
+            receiveShadow={part.receiveShadow ?? false}
+          >
+            <meshStandardMaterial
+              {...part.material}
+              color={part.paint ? color : part.material.color}
+              ref={part.tail ? (m) => registerTailMat(i, m) : undefined}
+            />
+          </mesh>
+        )),
+      )}
+    </group>
   )
 }

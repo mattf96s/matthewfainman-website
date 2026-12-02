@@ -1,6 +1,15 @@
 import { CanalHouse, type GableShape } from './CanalHouse'
 import { Shop, type ShopBrand } from './Shop'
-import { BLOCK_LENGTH, HOUSE_BRICKS } from './constants'
+import {
+  HOUSE_BRICKS,
+  HOUSE_COUNT,
+  HOUSE_DEPTH,
+  HOUSE_GAP,
+  HOUSE_ROW_START_Z,
+  HOUSE_WIDTH,
+  SHOP_DEPTH,
+  SHOP_HEIGHT,
+} from './constants'
 
 // Deterministic gable mix along a row — weighted toward the plain point
 // gable, with stepped and bell gables sprinkled in for Amsterdam character.
@@ -27,12 +36,6 @@ interface HouseRowProps {
   shopAtIndex?: ReadonlyMap<number, ShopBrand>
 }
 
-const HOUSE_WIDTH = 5
-const HOUSE_DEPTH = 8
-const HOUSE_GAP = 0.4
-const SHOP_DEPTH = 5
-const SHOP_HEIGHT = 4.4
-
 /**
  * A row of narrow canal houses along Z, centred on the block. `frontX`
  * is the X coordinate of the facade; the body extends behind by HOUSE_DEPTH.
@@ -45,9 +48,9 @@ export function HouseRow({
   redLightIndices,
   shopAtIndex,
 }: HouseRowProps) {
-  const count = Math.floor(BLOCK_LENGTH / (HOUSE_WIDTH + HOUSE_GAP))
+  const count = HOUSE_COUNT
   const stride = HOUSE_WIDTH + HOUSE_GAP
-  const startZ = -((count - 1) * stride) / 2
+  const startZ = HOUSE_ROW_START_Z
 
   const sin = Math.sin(facingY)
   const houseBodyX = frontX - (HOUSE_DEPTH / 2) * sin

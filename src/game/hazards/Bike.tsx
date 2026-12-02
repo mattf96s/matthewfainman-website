@@ -10,6 +10,7 @@ import { playerPosition } from '../playerPosition'
 import { useSporadicTrip } from '../useSporadicTrip'
 import { useGameStore } from '../../state/useGameStore'
 import { useHazardContact } from './useHazardContact'
+import { useVehicleBox } from './vehicleBoxes'
 
 interface BikeProps {
   /** X-axis position (typically the fietspad centre). */
@@ -28,6 +29,11 @@ interface BikeProps {
 }
 
 const BIKE_BODY_HEIGHT = 1.1
+/** Half the handlebar span — the bike's widest point. */
+const BIKE_HALF_WIDTH = 0.3
+/** Handlebar height. A well-timed jump (1.6 m apex) hurdles a bike:
+ * the cyclist ducks, you clear the bars. */
+const HURDLE_TOP = 1.0
 const BIKE_BODY_LENGTH = 1.6
 
 /** Half-width of the on-track hit zone — only direct frontal impact
@@ -70,9 +76,17 @@ export function Bike({
     maxIdle,
   })
 
+  const box = useVehicleBox({
+    halfX: BIKE_HALF_WIDTH,
+    halfZ: BIKE_BODY_LENGTH / 2,
+    height: BIKE_BODY_HEIGHT,
+    blocksShots: false,
+  })
+
   const contact = useHazardContact({
     hitHalfX: HIT_HALF_X,
     hitHalfZ: BIKE_BODY_LENGTH / 2,
+    hitTop: HURDLE_TOP,
     nearHalfX: NEAR_HALF_X,
     nearHalfZ: NEAR_HALF_Z,
     onHit: () => {
@@ -90,16 +104,21 @@ export function Bike({
       // idle (or just finished a trip) — park well below ground
       body.current.setNextKinematicTranslation({ x, y: PARKED_Y, z: 0 })
       if (visual.current) visual.current.visible = false
+      box.active = false
       contact.reset()
       return
     }
     if (visual.current) visual.current.visible = true
+    box.active = true
+    box.moving = true
 
     body.current.setNextKinematicTranslation({
       x,
       y: BIKE_BODY_HEIGHT / 2,
       z: trip.z,
     })
+    box.x = x
+    box.z = trip.z
 
     if (!playerPosition.ready) return
     contact.update(
@@ -112,6 +131,7 @@ export function Bike({
   return (
     <RigidBody
       ref={body}
+      name="bike"
       type="kinematicPosition"
       colliders={false}
       position={[x, PARKED_Y, 0]}

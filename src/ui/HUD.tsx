@@ -13,6 +13,7 @@ import { HealthBar } from './hud/HealthBar'
 import { Hitmarker } from './hud/Hitmarker'
 import { KillFeed } from './hud/KillFeed'
 import { MuteButton } from './hud/MuteButton'
+import { GraphicsLostOverlay } from './hud/GraphicsLostOverlay'
 import { PauseOverlay } from './hud/PauseOverlay'
 import { Presence } from './hud/Presence'
 import { RespawnOverlay } from './hud/RespawnOverlay'
@@ -30,6 +31,7 @@ export function HUD() {
   const killFeed = useGameStore((s) => s.killFeed)
   const health = useGameStore((s) => s.health)
   const weapon = useGameStore((s) => s.weapon)
+  const graphicsLost = useGameStore((s) => s.graphicsLost)
   const dead = health <= 0
 
   const [touch, setTouch] = useState(false)
@@ -77,10 +79,12 @@ export function HUD() {
       {!showMobilePlay && <Credit />}
       <FloatingTexts />
 
-      {dead && <RespawnOverlay reason={deathReason} />}
+      {dead && !graphicsLost && <RespawnOverlay reason={deathReason} />}
       {active && touch && <TouchHint />}
-      {active && !touch && !locked && <StartPrompt />}
-      {paused && !dead && <PauseOverlay />}
+      {active && !touch && !locked && !graphicsLost && <StartPrompt />}
+      {paused && !dead && !graphicsLost && <PauseOverlay />}
+      {/* the canvas is frozen, so this replaces every other overlay */}
+      {graphicsLost && <GraphicsLostOverlay />}
 
       {touch && active && <VirtualJoystick />}
       {touch && active && <TouchControls />}

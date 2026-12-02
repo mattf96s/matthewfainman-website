@@ -34,82 +34,57 @@ interface BrickInstance {
   colorIndex: number
 }
 
-interface KlinkerStripProps {
-  /** Strip centre X. */
-  x: number
-  /** Strip width along X. */
-  width: number
-  /** Strip length along Z. Defaults to one block. */
-  length?: number
-}
-
-/**
- * Renders a herringbone-style brick overlay across one canal-side
- * sidewalk strip. Two perpendicular brick orientations alternate in a
- * checkerboard to give the visual cadence of klinkers laid at 45°
- * without going past two draw calls per strip.
- */
-function KlinkerStrip({ x, width, length = BLOCK_LENGTH }: KlinkerStripProps) {
-  const bricks = useMemo<BrickInstance[]>(() => {
-    const out: BrickInstance[] = []
-    const cols = Math.ceil(width / STEP) + 2
-    const rows = Math.ceil(length / STEP) + 2
-    const baseX = x - ((cols - 1) * STEP) / 2
-    const baseZ = -((rows - 1) * STEP) / 2
-    for (let i = 0; i < cols; i++) {
-      for (let j = 0; j < rows; j++) {
-        const px = baseX + i * STEP
-        const pz = baseZ + j * STEP
-        // hide anything whose rotated footprint would overhang the strip
-        // (onto the road or canal) — clip by the diagonal half-extent
-        if (Math.abs(px - x) > width / 2 - BRICK_HALF_EXTENT) continue
-        if (Math.abs(pz) > length / 2 - BRICK_HALF_EXTENT) continue
-        const rot = ((i + j) & 1) === 0 ? Math.PI / 4 : -Math.PI / 4
-        // Pseudo-random colour per brick — stable across renders since
-        // it's derived from grid indices.
-        const colorIndex = (i * 7 + j * 13 + ((i * j) & 3)) % BRICK_COLORS.length
-        out.push({ x: px, z: pz, rot, colorIndex })
-      }
+/** Bricks covering one canal-side sidewalk strip, in a 45° checkerboard
+ * of two orientations: the cadence of herringbone klinkers. */
+function stripBricks(x: number, width: number, length = BLOCK_LENGTH): BrickInstance[] {
+  const out: BrickInstance[] = []
+  const cols = Math.ceil(width / STEP) + 2
+  const rows = Math.ceil(length / STEP) + 2
+  const baseX = x - ((cols - 1) * STEP) / 2
+  const baseZ = -((rows - 1) * STEP) / 2
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      const px = baseX + i * STEP
+      const pz = baseZ + j * STEP
+      if (Math.abs(px - x) > width / 2 - BRICK_HALF_EXTENT) continue
+      if (Math.abs(pz) > length / 2 - BRICK_HALF_EXTENT) continue
+      const rot = ((i + j) & 1) === 0 ? Math.PI / 4 : -Math.PI / 4
+      const colorIndex = (i * 7 + j * 13 + ((i * j) & 3)) % BRICK_COLORS.length
+      out.push({ x: px, z: pz, rot, colorIndex })
     }
-    return out
-  }, [x, width, length])
-
-  return (
-    <>
-      {BRICK_COLORS.map((c, ci) => {
-        const subset = bricks.filter((b) => b.colorIndex === ci)
-        if (subset.length === 0) return null
-        // frames={1}: these instances never move. drei's default (Infinity)
-        // re-decomposes every instance and re-uploads the whole matrix +
-        // colour buffers to the GPU every frame — pure waste for static props.
-        return (
-          <Instances frames={1} key={ci} limit={subset.length} receiveShadow>
-            <boxGeometry args={[BRICK_L, BRICK_H, BRICK_W]} />
-            <meshStandardMaterial color={c} roughness={0.9} />
-            {subset.map((b, k) => (
-              <Instance
-                key={k}
-                position={[b.x, BRICK_LIFT + BRICK_H / 2, b.z]}
-                rotation={[0, b.rot, 0]}
-              />
-            ))}
-          </Instances>
-        )
-      })}
-    </>
-  )
+  }
+  return out
 }
 
 /**
  * Herringbone klinker overlay across both canal-side sidewalks. The
  * underlying coloured strip stays in place and reads as mortar
- * between the bricks.
+ * between the bricks. Every brick on both strips is one instanced draw,
+ * with the brick tone carried per instance.
  */
 export function KlinkerPavement() {
+  const bricks = useMemo(
+    () => [
+      ...stripBricks(X_FAR_SIDEWALK, FAR_SIDEWALK_WIDTH),
+      ...stripBricks(X_NEAR_SIDEWALK, NEAR_SIDEWALK_WIDTH),
+    ],
+    [],
+  )
+
+  // frames={1}: the bricks never move, so compute their matrices once
+  // instead of re-uploading every instance each frame (drei's default)
   return (
-    <>
-      <KlinkerStrip x={X_FAR_SIDEWALK} width={FAR_SIDEWALK_WIDTH} />
-      <KlinkerStrip x={X_NEAR_SIDEWALK} width={NEAR_SIDEWALK_WIDTH} />
-    </>
+    <Instances frames={1} limit={bricks.length} receiveShadow>
+      <boxGeometry args={[BRICK_L, BRICK_H, BRICK_W]} />
+      <meshStandardMaterial roughness={0.9} />
+      {bricks.map((b, k) => (
+        <Instance
+          key={k}
+          position={[b.x, BRICK_LIFT + BRICK_H / 2, b.z]}
+          rotation={[0, b.rot, 0]}
+          color={BRICK_COLORS[b.colorIndex]}
+        />
+      ))}
+    </Instances>
   )
 }

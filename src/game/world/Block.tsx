@@ -16,8 +16,9 @@ import { RoadMarkings } from './RoadMarkings'
 import type { ShopBrand } from './Shop'
 import { Street } from './Street'
 import { TramStop } from './TramStop'
-import { ZebraCrossing } from './ZebraCrossing'
+import { ZebraCrossings } from './ZebraCrossings'
 import {
+  CLOCK_TOWER_POSITION,
   CROSS_STREET_WIDTH,
   CROSS_STREET_Z,
   FAR_SIDEWALK_WIDTH,
@@ -29,6 +30,9 @@ const CENTER_BRIDGE = { z: 0, width: 4 }
 const NORTH_BRIDGE = { z: CROSS_STREET_Z, width: CROSS_STREET_WIDTH }
 
 const EAST_RED_LIGHT = new Set([2, 3])
+
+/** Zebra crossings spaced along the road, clear of the bridges. */
+const ZEBRA_ZS = [-38, -20, 15, 28, 42] as const
 
 // shops interspersed within the canal-house rows — keys are house indices
 const EAST_SHOPS = new Map<number, ShopBrand>([
@@ -81,14 +85,10 @@ export function Block() {
       />
 
       {/* landmark — sits in the open quadrant north of the cross-street */}
-      <ClockTower position={[X_HOUSE_FRONT + 4, 0, CROSS_STREET_Z + 12]} />
+      <ClockTower position={CLOCK_TOWER_POSITION} />
 
       {/* zebra crossings spaced along the road, clear of the bridges */}
-      <ZebraCrossing z={-38} />
-      <ZebraCrossing z={-20} />
-      <ZebraCrossing z={15} />
-      <ZebraCrossing z={28} />
-      <ZebraCrossing z={42} />
+      <ZebraCrossings zs={ZEBRA_ZS} />
 
       <ParkedBikes />
       <Lamps />

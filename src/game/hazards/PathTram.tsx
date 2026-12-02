@@ -143,6 +143,7 @@ export function PathTram({
   const contact = useHazardContact({
     hitHalfX: HIT_HALF_LATERAL,
     hitHalfZ: TRAM_LENGTH / 2,
+    hitTop: TRAM_HEIGHT,
     nearHalfX: NEAR_HALF_LATERAL,
     nearHalfZ: NEAR_HALF_LONG,
     nearMissValue: 2,

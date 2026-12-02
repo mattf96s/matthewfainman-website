@@ -26,6 +26,10 @@ interface GameState {
   paused: boolean
   setPaused: (paused: boolean) => void
 
+  /** The WebGL context was lost and the browser hasn't given it back. */
+  graphicsLost: boolean
+  setGraphicsLost: (lost: boolean) => void
+
   score: number
   /** Adds whole-number seconds; floor handled by caller. */
   addScore: (amount: number) => void
@@ -125,6 +129,9 @@ export const useGameStore = create<GameState>((set) => ({
 
   paused: false,
   setPaused: (paused) => set({ paused }),
+
+  graphicsLost: false,
+  setGraphicsLost: (graphicsLost) => set({ graphicsLost }),
 
   score: 0,
   addScore: (amount) => set((s) => ({ score: s.score + amount })),

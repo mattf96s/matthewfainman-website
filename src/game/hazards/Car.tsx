@@ -11,6 +11,7 @@ import { useGameStore } from '../../state/useGameStore'
 import { BLOCK_LENGTH } from '../world/constants'
 import { CarBody, CAR_DIMS, type CarShape } from './CarBodies'
 import { useHazardContact } from './useHazardContact'
+import { useVehicleBox } from './vehicleBoxes'
 
 interface CarProps {
   /** X position of the lane centreline. */
@@ -52,9 +53,18 @@ export function Car({
   const z = useRef(startZ)
   const takeDamage = useGameStore((s) => s.takeDamage)
 
+  const box = useVehicleBox({
+    halfX: dims.width / 2,
+    halfZ: dims.length / 2,
+    height: dims.height,
+    blocksShots: true,
+  })
+
   const contact = useHazardContact({
     hitHalfX: HIT_HALF_X,
     hitHalfZ: dims.length / 2,
+    // a jump peaks just above a Tesla roof but can't stay up for a whole car
+    hitTop: dims.height,
     onHit: () => {
       triggerCameraShake(500, 0.4)
       triggerKnockback(700, 0, 4, direction * 12)
@@ -94,6 +104,10 @@ export function Car({
     if (z.current > extent) z.current -= span
     else if (z.current < -extent) z.current += span
     body.current.setNextKinematicTranslation({ x, y: 0, z: z.current })
+    box.x = x
+    box.z = z.current
+    box.active = true
+    box.moving = curSpeed.current > 0.5
 
     // tail lights flare while slowing or stopped
     const tail = braking || curSpeed.current < 0.5 ? 1.8 : 0.55

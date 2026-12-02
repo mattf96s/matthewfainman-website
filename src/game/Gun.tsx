@@ -9,16 +9,18 @@ import {
   remoteSnapshots,
 } from '../multiplayer/playroomState'
 import { FIRE_INTERVAL_MS, GUN_DAMAGE, GUN_RANGE } from '../multiplayer/shots'
-import { rayCapsuleT } from '../lib/raycast'
+import { rayAabbEnterT, rayCapsuleT, type Aabb } from '../lib/raycast'
 import * as sfx from '../lib/sfx'
 import { emitHit } from '../ui/hitmarker'
 import { useGameStore } from '../state/useGameStore'
 import { cameraState, triggerCameraShake } from './cameraState'
+import { vehicleBoxes } from './hazards/vehicleBoxes'
 import { PLAYER_HEIGHT, PLAYER_RADIUS } from './constants'
 import { GunModel } from './GunModel'
 import { isTouchDevice, mobileInput } from './mobileInput'
 import { playerPosition } from './playerPosition'
 import { shoulderOffset, SHOULDER_Y } from './shoulderAnchor'
+import { STATIC_SHOT_BLOCKERS } from './world/shotBlockers'
 
 const FORWARD = new THREE.Vector3()
 const ORIGIN = new THREE.Vector3()
@@ -26,6 +28,35 @@ const MUZZLE = new THREE.Vector3()
 const HIT = new THREE.Vector3()
 /** Reused shoulder-offset scratch to avoid per-frame allocation. */
 const SHOULDER = { x: 0, z: 0 }
+/** Scratch box for testing the ray against each vehicle. */
+const VEHICLE: Aabb = { minX: 0, minY: 0, minZ: 0, maxX: 0, maxY: 0, maxZ: 0 }
+
+/**
+ * Where the shot ray first enters solid scenery or a tram/car, searching
+ * [from, to]; returns `to` if nothing is in the way. Entries before
+ * `from` are ignored. That covers the stretch of ray between the camera
+ * and the shooter, and a box the ray starts inside (a tram passing
+ * through the shooter shouldn't swallow their shots).
+ */
+function firstBlockerT(origin: THREE.Vector3, dir: THREE.Vector3, from: number, to: number): number {
+  let best = to
+  for (const b of STATIC_SHOT_BLOCKERS) {
+    const t = rayAabbEnterT(origin, dir, b)
+    if (t !== null && t >= from && t < best) best = t
+  }
+  for (const v of vehicleBoxes) {
+    if (!v.active || !v.blocksShots) continue
+    VEHICLE.minX = v.x - v.halfX
+    VEHICLE.maxX = v.x + v.halfX
+    VEHICLE.minY = 0
+    VEHICLE.maxY = v.height
+    VEHICLE.minZ = v.z - v.halfZ
+    VEHICLE.maxZ = v.z + v.halfZ
+    const t = rayAabbEnterT(origin, dir, VEHICLE)
+    if (t !== null && t >= from && t < best) best = t
+  }
+  return best
+}
 
 /** Extra hit-capsule radius beyond the visual body. This is a meme toy,
  * not a competitive shooter — err well on the side of "that counted". */
@@ -48,8 +79,9 @@ const TOUCH_HIT_PADDING = 0.55
  * We pick the closest remote player whose full-body capsule the ray
  * intersects within GUN_RANGE — tested against the *rendered* avatar
  * (which lerps behind the network snapshot), because players aim at what
- * they see. No environment hits (cheaper; avoids tracers "landing"
- * mid-wall).
+ * they see. Trams, cars, houses and the ground are cover: the shot (and
+ * its tracer) stops at the first one in the way, against coarse boxes
+ * (see firstBlockerT).
  */
 export function Gun() {
   const { camera } = useThree()
@@ -114,8 +146,15 @@ export function Gun() {
       }
     }
 
-    // Endpoint: hit point if we hit someone, else max range down the ray.
-    const dist = bestId ? bestT : tMax
+    // Cover: anything solid between us and the target eats the shot.
+    // Searched from the shooter (tPlayer), not tMin: a tram right at our
+    // back must not block shots fired away from it.
+    const blockedAt = firstBlockerT(ORIGIN, FORWARD, Math.max(0, tPlayer), Math.min(bestT, tMax))
+    if (bestId && blockedAt < bestT) bestId = null
+
+    // Endpoint: hit point if we hit someone, else whatever stopped the
+    // shot, else max range down the ray.
+    const dist = bestId ? bestT : blockedAt
     HIT.copy(FORWARD).multiplyScalar(dist).add(ORIGIN)
 
     // Visual tracer starts at the gun muzzle (right shoulder, nudged forward),
@@ -195,7 +234,7 @@ export function Gun() {
   })
 
   return (
-    <group ref={gunMesh} visible={false}>
+    <group ref={gunMesh} name="gun" visible={false}>
       <GunModel />
     </group>
   )
