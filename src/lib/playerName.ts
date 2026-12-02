@@ -8,9 +8,34 @@ const STORAGE_KEY = 'ae:player-name'
 
 export const NAME_MAX_LENGTH = 16
 
-/** Collapse whitespace and clamp to the nametag-friendly max length. */
+/** Control characters plus bidi marks/overrides/isolates: invisible in a
+ * nametag, and a bidi override in a peer's name would make the kill feed
+ * read backwards. */
+const INVISIBLE_CHARS = /[\p{Cc}‎‏‪-‮⁦-⁩]/gu
+
+/** Collapse whitespace, drop invisible control/bidi characters, and
+ * clamp to the nametag-friendly max length. */
 export function sanitizePlayerName(raw: string): string {
-  return raw.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX_LENGTH)
+  return raw
+    .replace(/\s+/g, ' ')
+    .replace(INVISIBLE_CHARS, '')
+    .trim()
+    .slice(0, NAME_MAX_LENGTH)
+}
+
+/**
+ * Sanitize a display name received from another player. Peers sync their
+ * own name, so it's untrusted: it may not be a string at all, or may be
+ * megabytes long (which would stall troika's nametag layout for everyone
+ * in the room). Returns null when nothing usable is left, so callers can
+ * fall back.
+ */
+export function sanitizePeerName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  // Bound the regex work up front; whitespace collapsing can shrink the
+  // input, so keep generous headroom over the final length.
+  const clean = sanitizePlayerName(raw.slice(0, NAME_MAX_LENGTH * 8))
+  return clean || null
 }
 
 /** The saved name, or '' when unset (callers fall back to the

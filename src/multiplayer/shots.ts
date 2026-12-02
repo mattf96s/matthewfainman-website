@@ -39,6 +39,12 @@ export const SWING_INTERVAL_MS = 420
 
 let nextId = 1
 
+/** Hard cap on live tracers. Legit traffic peaks around one per player
+ * (220ms cooldown vs 200ms lifetime); the cap only bites when a peer
+ * floods 'shot' RPCs, which would otherwise grow this array and make the
+ * per-frame prune's shift() quadratic. */
+const MAX_ACTIVE_SHOTS = 64
+
 export const activeShots: ShotEvent[] = []
 
 export function pushShot(
@@ -49,6 +55,7 @@ export function pushShot(
   hy: number,
   hz: number,
 ): void {
+  if (activeShots.length >= MAX_ACTIVE_SHOTS) activeShots.shift()
   activeShots.push({
     id: nextId++,
     ox,

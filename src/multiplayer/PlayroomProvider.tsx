@@ -10,6 +10,8 @@ import {
 import { cameraState } from '../game/cameraState'
 import { playerPosition } from '../game/playerPosition'
 import { track } from '../lib/analytics'
+import { clampPeerDamage, isFiniteNumber } from '../lib/netValidation'
+import { sanitizePeerName } from '../lib/playerName'
 import { colorForId } from '../lib/playerColor'
 import { useGameStore } from '../state/useGameStore'
 import {
@@ -17,8 +19,9 @@ import {
   lastLocalFireAt,
   registerNet,
   unregisterNet,
+  type ShotPayload,
 } from './netBridge'
-import { pushShot } from './shots'
+import { GUN_DAMAGE, pushShot, SWORD_DAMAGE } from './shots'
 import {
   playroom,
   remotePlayerHandles,
@@ -66,9 +69,11 @@ function pushSnapshotNow(): void {
  * since skipLobby precludes Playroom's own profile editor) falling back
  * to the Playroom-generated profile name. */
 function nameOf(player: PlayerState): string {
-  const n: unknown = player.getState('n')
-  if (typeof n === 'string' && n) return n
-  return player.getProfile().name ?? 'stranger'
+  return (
+    sanitizePeerName(player.getState('n')) ??
+    sanitizePeerName(player.getProfile().name) ??
+    'stranger'
+  )
 }
 
 /**
@@ -187,28 +192,32 @@ export function PlayroomProvider() {
     // locally; sword hits don't (the swing is the attacker's visual). If
     // we're the named victim, apply damage and (if it kills us) tell the
     // shooter via 'killed-by' so they can score the kill.
+    //
+    // The payload is whatever the sender chose to send (see netValidation)
+    // — validate before it touches the store or the tracer pool.
     const unshot = RPC.register(
       'shot',
-      async (
-        data: {
-          ox: number
-          oy: number
-          oz: number
-          hx: number
-          hy: number
-          hz: number
-          victimId: string | null
-          damage: number
-          kind?: 'gun' | 'sword'
-        },
-        sender: PlayerState,
-      ) => {
+      async (data: Partial<ShotPayload> | null | undefined, sender: PlayerState) => {
+        if (!data || typeof data !== 'object') return
         const sword = data.kind === 'sword'
-        if (!sword) pushShot(data.ox, data.oy, data.oz, data.hx, data.hy, data.hz)
+        const { ox, oy, oz, hx, hy, hz } = data
+        if (
+          !sword &&
+          isFiniteNumber(ox) &&
+          isFiniteNumber(oy) &&
+          isFiniteNumber(oz) &&
+          isFiniteNumber(hx) &&
+          isFiniteNumber(hy) &&
+          isFiniteNumber(hz)
+        ) {
+          pushShot(ox, oy, oz, hx, hy, hz)
+        }
 
-        if (data.victimId && data.victimId === playroom.myId) {
+        const damage = clampPeerDamage(data.damage, sword ? SWORD_DAMAGE : GUN_DAMAGE)
+        // myId is '' until joined, so require a non-empty victim id
+        if (damage > 0 && data.victimId && data.victimId === playroom.myId) {
           const store = useGameStore.getState()
-          store.takeDamage(data.damage, sword ? 'sword' : 'shot')
+          store.takeDamage(damage, sword ? 'sword' : 'shot')
           if (useGameStore.getState().health <= 0) {
             // tell everyone we're down right away — the frame-loop
             // broadcast is paused if this tab is backgrounded
@@ -232,9 +241,11 @@ export function PlayroomProvider() {
     // we fired in the last second (cheap heuristic — no server auth).
     const unkilled = RPC.register(
       'killed-by',
-      async (data: { victimName: string }, sender: PlayerState) => {
+      async (data: { victimName?: unknown } | null | undefined, sender: PlayerState) => {
         if (performance.now() - lastLocalFireAt.value < 1000) {
-          useGameStore.getState().addKill(data.victimName)
+          useGameStore
+            .getState()
+            .addKill(sanitizePeerName(data?.victimName) ?? 'stranger')
         }
         void sender
       },

@@ -1,6 +1,9 @@
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
+import type { PlayerState } from 'playroomkit'
 
+import { isFiniteNumber } from '../../lib/netValidation'
+import { sanitizePeerName } from '../../lib/playerName'
 import { broadcastSnapshot } from '../../multiplayer/netBridge'
 import {
   playroom,
@@ -12,6 +15,10 @@ import { cameraState } from '../cameraState'
 import { playerPosition } from '../playerPosition'
 
 const BROADCAST_INTERVAL_MS = 50 // 20 Hz
+
+/** Last raw name seen per peer handle. Weakly keyed so departed peers'
+ * entries are collected with their handles. */
+const lastRawName = new WeakMap<PlayerState, unknown>()
 
 /**
  * Each frame: 1) pull every other player's latest `s` state out of
@@ -31,7 +38,19 @@ export function PlayerStateSync() {
     for (const [id, player] of remotePlayerHandles) {
       if (id === playroom.myId) continue
       const s = player.getState('s')
-      if (!s) continue
+      // Peers write their own snapshot, so it's untrusted: a NaN position
+      // would poison the avatar's lerp and the gun's hit test. Skip bad
+      // frames; the last good one goes stale and hides the avatar.
+      if (
+        !s ||
+        !isFiniteNumber(s.x) ||
+        !isFiniteNumber(s.y) ||
+        !isFiniteNumber(s.z) ||
+        !isFiniteNumber(s.yaw) ||
+        !isFiniteNumber(s.hp)
+      ) {
+        continue
+      }
       // `receivedAt` only advances when the sender's stamp changed —
       // re-reading an unchanged state must not look like fresh data, or
       // a player with a paused tab would never read as stale. Snapshots
@@ -52,9 +71,13 @@ export function PlayerStateSync() {
       })
       // custom display names arrive (and change) out of band of the join
       // event; renamePeer no-ops without notifying while unchanged
+      // Sanitize only when the raw value changes, to keep the per-frame
+      // path allocation-free while names are stable.
       const n: unknown = player.getState('n')
-      if (typeof n === 'string' && n) {
-        useGameStore.getState().renamePeer(id, n)
+      if (n !== lastRawName.get(player)) {
+        lastRawName.set(player, n)
+        const clean = sanitizePeerName(n)
+        if (clean) useGameStore.getState().renamePeer(id, clean)
       }
     }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { NAME_MAX_LENGTH, sanitizePlayerName } from './playerName'
+import { NAME_MAX_LENGTH, sanitizePeerName, sanitizePlayerName } from './playerName'
 
 describe('sanitizePlayerName', () => {
   it('collapses internal whitespace runs to single spaces', () => {
@@ -27,5 +27,37 @@ describe('sanitizePlayerName', () => {
 
   it('returns a string for any input, emoji included', () => {
     expect(typeof sanitizePlayerName('🎮'.repeat(20))).toBe('string')
+  })
+})
+
+describe('sanitizePlayerName — invisible characters', () => {
+  it('strips control characters', () => {
+    expect(sanitizePlayerName('ma\u0000tt\u007f')).toBe('matt')
+  })
+
+  it('strips bidi overrides so names cannot flip surrounding text', () => {
+    expect(sanitizePlayerName('\u202Ematt\u202C')).toBe('matt')
+    expect(sanitizePlayerName('\u2067matt\u2069')).toBe('matt')
+  })
+})
+
+describe('sanitizePeerName', () => {
+  it('returns the sanitized name for a valid string', () => {
+    expect(sanitizePeerName('  jan  de vries ')).toBe('jan de vries')
+  })
+
+  it('returns null for non-strings', () => {
+    expect(sanitizePeerName(42)).toBeNull()
+    expect(sanitizePeerName(null)).toBeNull()
+    expect(sanitizePeerName({ toString: () => 'x' })).toBeNull()
+  })
+
+  it('returns null when nothing visible is left', () => {
+    expect(sanitizePeerName('')).toBeNull()
+    expect(sanitizePeerName(' \u202E\u0000 ')).toBeNull()
+  })
+
+  it('clamps megabyte-sized names to the nametag length', () => {
+    expect(sanitizePeerName('a'.repeat(1_000_000))).toHaveLength(NAME_MAX_LENGTH)
   })
 })
